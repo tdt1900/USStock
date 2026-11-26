@@ -1,0 +1,87 @@
+{
+  "benchmarks": ["SPY", "QQQ", "IWM"],
+  "macro": {
+    "VIX": "^VIX",
+    "TNX": "^TNX"
+  },
+  "sector_etfs": {
+    "SMH": "半导体",
+    "IGV": "软件SaaS",
+    "XLK": "科技综合",
+    "XLC": "通信与互联网",
+    "XLY": "可选消费",
+    "XLF": "金融",
+    "XLE": "能源",
+    "XLI": "工业与国防",
+    "XLV": "医疗健康",
+    "XBI": "生物科技",
+    "XLU": "公用事业/电力",
+    "ARKK": "高弹性成长"
+  },
+  "candidate_groups": {
+    "AI算力与半导体壁垒": [
+      "NVDA", "AVGO", "TSM", "AMD", "MU", "MRVL", "ARM", "QCOM",
+      "ASML", "KLAC", "LRCX", "AMAT", "SNPS", "CDNS", "ANET",
+      "APH", "VRT", "DELL", "SMCI", "CIEN", "COHR", "ON", "TXN"
+    ],
+    "企业软件与网安龙头": [
+      "MSFT", "ORCL", "NOW", "PLTR", "CRM", "PANW", "CRWD", "FTNT",
+      "ZS", "NET", "CYBR", "SNOW", "DDOG", "MDB", "IOT", "APP",
+      "INTU", "ADBE", "HUBS", "WDAY", "TEAM"
+    ],
+    "互联网平台与数字生态": [
+      "META", "GOOGL", "AMZN", "NFLX", "SPOT", "UBER", "BKNG",
+      "ABNB", "DASH", "SHOP", "MELI", "SE", "RDDT", "TTD", "PINS",
+      "BABA", "PDD"
+    ],
+    "消费龙头与优势品牌": [
+      "AAPL", "TSLA", "HD", "LOW", "WMT", "COST", "DIS",
+      "CMG", "MCD", "LULU", "ONON", "DECK", "CVNA"
+    ],
+    "金融基础设施与另类资管": [
+      "JPM", "GS", "MS", "BAC", "WFC", "C", "BLK", "BX", "KKR", "APO",
+      "SPGI", "MCO", "ICE", "IBKR", "SCHW", "V", "MA", "AXP",
+      "PYPL", "XYZ", "NU", "HOOD", "COIN", "AFRM", "SOFI"
+    ],
+    "创新药与高端医疗器械": [
+      "LLY", "NVO", "ISRG", "SYK", "BSX", "DXCM", "TMO", "DHR",
+      "VRTX", "REGN", "AMGN", "ABBV", "GILD", "MRK", "UNH", "HIMS", "VKTX"
+    ],
+    "电力基建与传统能源龙头": [
+      "CEG", "VST", "GEV", "ETN", "PWR", "TT", "NRG", "CCJ",
+      "XOM", "CVX", "COP", "EOG", "SLB"
+    ],
+    "航空国防与工业垄断": [
+      "GE", "TDG", "HEI", "HWM", "RTX", "LMT", "NOC", "AXON",
+      "CAT", "DE", "URI", "PH", "RKLB"
+    ]
+  },
+  "moat_tiers": {
+    "CORE_MOAT": [
+      "NVDA", "AVGO", "TSM", "ASML", "KLAC", "LRCX", "AMAT", "SNPS", "CDNS", "ANET", "APH", "TXN", "QCOM",
+      "MSFT", "ORCL", "NOW", "PANW", "CRWD", "FTNT", "INTU", "CRM", "ADBE",
+      "META", "GOOGL", "AMZN", "NFLX", "SPOT", "UBER", "BKNG", "MELI", "SHOP",
+      "AAPL", "HD", "LOW", "WMT", "COST", "DIS", "MCD", "CMG",
+      "JPM", "GS", "MS", "BLK", "BX", "KKR", "APO", "SPGI", "MCO", "ICE", "IBKR", "V", "MA", "AXP",
+      "LLY", "NVO", "ISRG", "SYK", "BSX", "TMO", "DHR", "VRTX", "REGN", "AMGN", "ABBV", "GILD", "UNH",
+      "GEV", "ETN", "PWR", "TT", "CEG", "XOM", "CVX", "COP",
+      "GE", "TDG", "HEI", "HWM", "RTX", "LMT", "NOC", "AXON", "CAT", "DE", "URI", "PH"
+    ],
+    "EMERGING_MOAT": [
+      "AMD", "MU", "MRVL", "ARM", "VRT", "DELL", "SMCI", "CIEN", "COHR", "ON",
+      "PLTR", "ZS", "NET", "CYBR", "SNOW", "DDOG", "MDB", "IOT", "APP", "HUBS", "WDAY", "TEAM",
+      "ABNB", "DASH", "SE", "RDDT", "TTD", "PINS", "BABA", "PDD",
+      "TSLA", "LULU", "ONON", "DECK", "CVNA",
+      "BAC", "WFC", "C", "SCHW", "PYPL", "XYZ", "NU", "HOOD", "COIN", "AFRM", "SOFI",
+      "DXCM", "MRK", "HIMS", "VKTX",
+      "VST", "NRG", "CCJ", "EOG", "SLB", "RKLB"
+    ]
+  },
+  "screening_rules": {
+    "top_n": 100,
+    "min_price": 20.0,
+    "min_adr_pct": 2.2,
+    "min_dollar_vol_m": 80.0,
+    "lookback_days": 20
+  }
+}

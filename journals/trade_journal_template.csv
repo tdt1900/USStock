@@ -1,0 +1,3 @@
+trade_id,symbol,sector,entry_date,exit_date,direction,setup_type,market_regime,entry_price,initial_stop,stop_price,exit_price,shares,fees,account_equity,mfe_price,mae_price,catalyst,notes
+T001,NVDA,AI算力与半导体壁垒,2026-01-10,2026-01-15,LONG,WedgePop,GREEN,135.0,130.0,130.0,145.5,100,0.0,100000,146.0,133.5,AI服务器需求指引上调,第1批：触及+2.1R卖出1/2锁利并将余仓止损移至135保本解锁无风险
+T001,NVDA,AI算力与半导体壁垒,2026-01-10,2026-01-26,LONG,WedgePop,GREEN,135.0,130.0,135.0,152.0,100,0.0,100000,154.5,133.5,AI服务器需求指引上调,第2批：无风险底仓沿21EMA冲浪至收盘破线止盈(+3.4R)

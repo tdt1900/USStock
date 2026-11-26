@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>USStock 每日波段复盘历史归档</title>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #0b0f17; color: #e5e7eb; padding: 28px; }
+  .box { max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 22px; }
+  .sub { color: #9ca3af; font-size: 13px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; background: #111827; border: 1px solid #1f2937; border-radius: 10px; overflow: hidden; font-size: 13px; }
+  th, td { padding: 12px; border-bottom: 1px solid #1f2937; text-align: left; }
+  th { background: #161f30; color: #9ca3af; font-size: 12px; }
+  .link { color: #38bdf8; font-weight: 700; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
+  .pos { color: #22c55e; font-weight: 600; } .neg { color: #ef4444; font-weight: 600; }
+  .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .badge-green { background: rgba(34,197,94,0.16); color: #22c55e; }
+  .badge-amber { background: rgba(245,158,11,0.16); color: #f59e0b; }
+  .badge-red { background: rgba(239,68,68,0.16); color: #ef4444; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>USStock · 美股护城河波段复盘历史归档</h1>
+  <div class="sub">SSOT 数据源: data/daily/YYYY-MM-DD.json · ToS 适配 · 美股语义（绿涨/红跌） · 共 1 份复盘</div>
+  <table>
+    <thead><tr><th>交易日</th><th>大盘环境</th><th>SPY 1D</th><th>QQQ 1D</th><th>VIX</th><th>&gt;20EMA宽度</th><th>T1 核心主线</th><th>结论摘要</th></tr></thead>
+    <tbody><tr>
+              <td><a class="link" href="2026-11-25-us-swing-review.html">2026-11-25</a></td>
+              <td><span class="badge badge-red">RED</span></td>
+              <td><span class="neg">-0.29%</span></td>
+              <td><span class="neg">-0.65%</span></td>
+              <td>26.95</td>
+              <td>27.0%</td>
+              <td>家装零售与消费龙头, 流媒体与数字广告平台</td>
+              <td class="wrap">大盘处于红灯高波动防守期（SPY/QQQ/IWM 破位、VIX 26.95），账户严守空仓/零风险底线，新开仓阀门锁定。资金正从高拥挤 AI 算力撤往具备稳健现金流与定价权护城河的</td>
+            </tr></tbody>
+  </table>
+</div>
+</body>
+</html>

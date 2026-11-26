@@ -1,0 +1,9 @@
+{
+  "updatedAt": "2026-11-26",
+  "accountEquity": 100000.0,
+  "defaultRiskPct": 0.85,
+  "maxOpenHeatPct": 3.0,
+  "maxSinglePosPct": 30.0,
+  "lockProfitR": 2.0,
+  "positions": []
+}

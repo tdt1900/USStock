@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://usstock.local/schemas/daily-review.schema.json",
+  "title": "US Top-100 Core Moat & Free-Roll Swing Daily Review (v1.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "date",
+    "mode",
+    "subtitle",
+    "regime",
+    "benchmarks",
+    "sectorEtfs",
+    "marketFeatures",
+    "mainlines",
+    "fadingThemes",
+    "focusList",
+    "avoidWarnings",
+    "highRvolWatch",
+    "nextDayPlan",
+    "conclusion"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "enum": ["1.0", "1.1"] },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "mode": { "type": "string", "enum": ["closing", "intraday_provisional"] },
+    "subtitle": { "type": "string", "minLength": 4 },
+    "portfolioSummary": {
+      "type": "object",
+      "required": ["accountEquity", "openHeatPct", "maxOpenHeatPct", "remainingHeatPct", "totalExposurePct", "positionCount", "riskFreeCount", "atRiskCount", "canOpenNew", "gateNote"],
+      "properties": {
+        "accountEquity": { "type": "number" },
+        "defaultRiskPct": { "type": "number" },
+        "openHeatPct": { "type": "number" },
+        "maxOpenHeatPct": { "type": "number" },
+        "remainingHeatPct": { "type": "number" },
+        "totalExposurePct": { "type": "number" },
+        "openRiskDollars": { "type": "number" },
+        "lockProfitR": { "type": "number" },
+        "maxSinglePosPct": { "type": "number" },
+        "positionCount": { "type": "integer" },
+        "riskFreeCount": { "type": "integer" },
+        "atRiskCount": { "type": "integer" },
+        "canOpenNew": { "type": "boolean" },
+        "gateNote": { "type": "string" },
+        "heldThemes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "positionActions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "riskState", "shares", "entryPrice", "stopPrice", "close", "pct1d", "unrealizedR", "unrealizedPct", "openRiskPct", "verdictCode", "verdictLabel", "reason", "tosOrder"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "themes": { "type": "array", "items": { "type": "string" } },
+          "riskState": { "type": "string", "enum": ["RISK_FREE", "AT_RISK"] },
+          "shares": { "type": "integer" },
+          "entryPrice": { "type": "number" },
+          "stopPrice": { "type": "number" },
+          "close": { "type": "number" },
+          "pct1d": { "type": "number" },
+          "unrealizedPct": { "type": "number" },
+          "unrealizedPnl": { "type": "number" },
+          "unrealizedR": { "type": "number" },
+          "openRiskDollars": { "type": "number" },
+          "openRiskPct": { "type": "number" },
+          "weightPct": { "type": "number" },
+          "lockTargetPrice": { "type": "number" },
+          "verdictCode": { "type": "string" },
+          "verdictLabel": { "type": "string" },
+          "reason": { "type": "string" },
+          "tosOrder": { "type": "string" }
+        }
+      }
+    },
+    "regime": {
+      "type": "object",
+      "required": ["status", "label", "maxExposure", "vix", "tnx", "breadthAbove20Pct", "breadthAbove50Pct", "ratio5d3Pct", "ratio10d3Pct", "up3Count", "dn3Count"],
+      "properties": {
+        "status": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"] },
+        "prevStatus": { "type": ["string", "null"], "enum": ["GREEN", "YELLOW", "RED", null] },
+        "label": { "type": "string" },
+        "maxExposure": { "type": "string" },
+        "vix": { "type": "number" },
+        "vixChg5dPct": { "type": ["number", "null"] },
+        "tnx": { "type": "number" },
+        "tnxChg5dPct": { "type": ["number", "null"] },
+        "breadthAbove20Pct": { "type": "number" },
+        "breadthAbove50Pct": { "type": "number" },
+        "ratio5d3Pct": { "type": "number" },
+        "ratio10d3Pct": { "type": "number" },
+        "up3Count": { "type": "integer" },
+        "dn3Count": { "type": "integer" }
+      }
+    },
+    "benchmarks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["symbol", "close", "pct1d", "pct5d", "vs20emaPct", "vs50smaPct", "vs200smaPct", "distDays", "trend"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "close": { "type": "number" },
+          "pct1d": { "type": "number" },
+          "pct5d": { "type": "number" },
+          "vs20emaPct": { "type": "number" },
+          "vs50smaPct": { "type": "number" },
+          "vs200smaPct": { "type": ["number", "null"] },
+          "distDays": { "type": "integer" },
+          "trend": { "type": "string" }
+        }
+      }
+    },
+    "sectorEtfs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "name", "pct1d", "pct5d", "pct20d", "rs20vsSpy", "above20ema"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "name": { "type": "string" },
+          "pct1d": { "type": "number" },
+          "pct5d": { "type": "number" },
+          "pct20d": { "type": "number" },
+          "rs20vsSpy": { "type": "number" },
+          "above20ema": { "type": "boolean" }
+        }
+      }
+    },
+    "marketFeatures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["label", "body"],
+        "properties": {
+          "label": { "type": "string" },
+          "body": { "type": "string" },
+          "callout": { "type": ["string", "null"], "enum": ["danger", "warning", "success", "info", null] }
+        }
+      }
+    },
+    "mainlines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["theme", "tier", "stage", "prevStatus", "currStatus", "resonanceStatus", "upTodayRatio", "above20Pct", "avg5dPct", "avg20dPct", "leaders", "catalyst", "participation", "keyValidation", "falsification"],
+        "properties": {
+          "theme": { "type": "string" },
+          "tier": { "type": "string", "enum": ["T1", "T2", "伴生", "脉冲"] },
+          "stage": { "type": "string", "enum": ["启动", "发酵", "加速", "高潮", "分歧", "退潮·初退", "退潮·深退", "退潮·退尽"] },
+          "prevStatus": { "type": "string", "enum": ["延续", "高位分化", "退潮", "—"] },
+          "currStatus": { "type": "string", "enum": ["延续", "高位分化", "退潮"] },
+          "resonanceStatus": { "type": "string" },
+          "upTodayRatio": { "type": "string" },
+          "above20Pct": { "type": "number" },
+          "avg5dPct": { "type": "number" },
+          "avg20dPct": { "type": "number" },
+          "leaders": { "type": "array", "items": { "type": "string" } },
+          "catalyst": { "type": "string" },
+          "participation": { "type": "string", "enum": ["跟踪", "观察", "降权", "不宜新开"] },
+          "keyValidation": { "type": "string" },
+          "falsification": { "type": "string" }
+        }
+      }
+    },
+    "fadingThemes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["theme", "subStage", "above20Pct", "avg5dPct", "avg20dPct", "reason", "capitalFlowTo", "riskHint"],
+        "properties": {
+          "theme": { "type": "string" },
+          "subStage": { "type": "string", "enum": ["可修复分歧", "向退潮过渡", "退潮·初退", "退潮·深退", "退潮·退尽"] },
+          "above20Pct": { "type": "number" },
+          "avg5dPct": { "type": "number" },
+          "avg20dPct": { "type": "number" },
+          "reason": { "type": "string", "enum": ["利好兑现", "逻辑证伪", "拥挤估值回调", "宏观利率压制", "业绩不及预期", "资金高低切"] },
+          "capitalFlowTo": { "type": "string" },
+          "riskHint": { "type": "string" }
+        }
+      }
+    },
+    "focusList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "themes", "themeResonance", "close", "pct1d", "pct5d", "adr20Pct", "rvol", "dist20emaAtr", "setups", "participation", "entryPlan", "stopPrice", "stopVsAdr", "catalyst"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "moatTier": { "type": ["string", "null"], "enum": ["CORE_MOAT", "EMERGING_MOAT", null] },
+          "themes": { "type": "array", "items": { "type": "string" } },
+          "themeResonance": { "type": "string" },
+          "close": { "type": "number" },
+          "pct1d": { "type": "number" },
+          "pct5d": { "type": "number" },
+          "adr20Pct": { "type": "number" },
+          "rvol": { "type": "number" },
+          "dist20emaAtr": { "type": "number" },
+          "eventAvwapDiffPct": { "type": ["number", "null"] },
+          "setups": { "type": "array", "items": { "type": "string" } },
+          "participation": { "type": "string", "enum": ["跟踪", "观察", "降权", "不宜新开"] },
+          "entryPlan": { "type": "string" },
+          "stopPrice": { "type": "number" },
+          "stopVsAdr": { "type": "string" },
+          "catalyst": { "type": "string" },
+          "riskWarning": { "type": ["string", "null"] },
+          "tosOrder": {
+            "type": ["object", "null"],
+            "properties": {
+              "orderMode": { "type": "string" },
+              "shares": { "type": "integer" },
+              "entryTrigger": { "type": "number" },
+              "limitCap": { "type": "number" },
+              "stopPrice": { "type": "number" },
+              "stopVsAdr": { "type": "string" },
+              "lockTargetPrice": { "type": "number" },
+              "target3R": { "type": "number" },
+              "positionPct": { "type": "number" },
+              "riskPct": { "type": "number" },
+              "primaryClipboard": { "type": "string" },
+              "ocoStopLeg": { "type": "string" },
+              "ocoLockLeg": { "type": "string" },
+              "freeRollNote": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "avoidWarnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "reason", "detail"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "reason": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "highRvolWatch": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "theme", "close", "pct1d", "gapPct", "rvol", "note"],
+        "properties": {
+          "symbol": { "type": "string" },
+          "theme": { "type": "string" },
+          "close": { "type": "number" },
+          "pct1d": { "type": "number" },
+          "gapPct": { "type": "number" },
+          "rvol": { "type": "number" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "nextDayPlan": {
+      "type": "object",
+      "required": ["openingOrder", "exposureNote", "keyTriggers"],
+      "properties": {
+        "openingOrder": { "type": "array", "items": { "type": "string" } },
+        "exposureNote": { "type": "string" },
+        "keyTriggers": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "conclusion": {
+      "type": "object",
+      "required": ["summary", "diffFromPrevDay"],
+      "properties": {
+        "summary": { "type": "string" },
+        "diffFromPrevDay": { "type": "string" }
+      }
+    }
+  }
+}

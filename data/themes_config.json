@@ -1,0 +1,23 @@
+{
+  "description": "美股高弹性护城河龙头题材/主线概念映射表（每条主线≥5只高流动性核心股，支持多标签归属，杜绝小样本失真）",
+  "themes": {
+    "AI芯片与HBM": ["NVDA", "AVGO", "TSM", "AMD", "MU", "MRVL", "ARM", "QCOM", "ON", "TXN"],
+    "EDA与半导体设备垄断": ["SNPS", "CDNS", "ASML", "KLAC", "LRCX", "AMAT"],
+    "数据中心互联与温控硬件": ["ANET", "APH", "VRT", "TT", "DELL", "SMCI", "CIEN", "COHR"],
+    "电力电网与核电基建": ["GEV", "ETN", "PWR", "CEG", "VST", "NRG", "CCJ", "VRT", "TT"],
+    "AI企业软件与数据云": ["MSFT", "ORCL", "PLTR", "NOW", "APP", "CRM", "SNOW", "DDOG", "MDB", "IOT", "INTU", "ADBE", "HUBS", "WDAY", "TEAM"],
+    "网络安全壁垒": ["PANW", "CRWD", "FTNT", "ZS", "NET", "CYBR"],
+    "科技生态巨头": ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "ORCL"],
+    "流媒体与数字广告平台": ["NFLX", "SPOT", "META", "GOOGL", "DIS", "RDDT", "TTD", "APP", "PINS"],
+    "共享出行与在线生活服务": ["UBER", "DASH", "BKNG", "ABNB", "MELI", "SE", "SHOP"],
+    "跨境与电商平台": ["AMZN", "MELI", "SHOP", "SE", "PDD", "BABA"],
+    "支付网络与数字金融": ["V", "MA", "AXP", "PYPL", "XYZ", "NU", "IBKR", "HOOD", "AFRM", "SOFI", "COIN"],
+    "华尔街投行与另类资管": ["JPM", "GS", "MS", "BLK", "BX", "KKR", "APO", "SPGI", "MCO", "ICE", "SCHW", "BAC", "WFC", "C"],
+    "家装零售与消费龙头": ["HD", "LOW", "WMT", "COST", "CMG", "MCD", "DECK", "ONON", "LULU", "CVNA", "TSLA"],
+    "GLP-1与创新生物医药": ["LLY", "NVO", "VRTX", "REGN", "AMGN", "ABBV", "GILD", "MRK", "HIMS", "VKTX"],
+    "手术机器人与高端医疗器械": ["ISRG", "SYK", "BSX", "DXCM", "TMO", "DHR", "UNH"],
+    "航空国防与高壁垒制造": ["GE", "TDG", "HEI", "HWM", "RTX", "LMT", "NOC", "AXON", "RKLB"],
+    "工程机械与工业自动化": ["CAT", "DE", "URI", "PH", "ETN", "PWR", "TT"],
+    "传统油气龙头": ["XOM", "CVX", "COP", "EOG", "SLB"]
+  }
+}

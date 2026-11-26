@@ -1,0 +1,467 @@
+{
+  "schemaVersion": "1.1",
+  "date": "2026-11-25",
+  "mode": "closing",
+  "subtitle": "美股护城河高弹性核心池收盘定版 · 2026-11-25 · ToS 风控工作台 (ADR≥2.2%)",
+  "portfolioSummary": {
+    "accountEquity": 100000.0,
+    "defaultRiskPct": 0.85,
+    "openHeatPct": 0.0,
+    "maxOpenHeatPct": 3.0,
+    "remainingHeatPct": 3.0,
+    "totalExposurePct": 0.0,
+    "openRiskDollars": 0.0,
+    "lockProfitR": 2.0,
+    "maxSinglePosPct": 30.0,
+    "positionCount": 0,
+    "riskFreeCount": 0,
+    "atRiskCount": 0,
+    "canOpenNew": false,
+    "gateNote": "🔴 大盘红灯防守期：禁止新开多头有风险仓位，仅管理现有持仓或空仓观望。",
+    "heldThemes": []
+  },
+  "positionActions": [],
+  "regime": {
+    "status": "RED",
+    "prevStatus": null,
+    "label": "RED (红灯 · 逆风防守)",
+    "maxExposure": "0% ~ 15%（现金为主，严禁逆势重仓做多，有风险敞口锁死）",
+    "vix": 26.95,
+    "vixChg5dPct": -5.2,
+    "tnx": 4.85,
+    "tnxChg5dPct": -4.3,
+    "breadthAbove20Pct": 27.0,
+    "breadthAbove50Pct": 30.0,
+    "ratio5d3Pct": 0.63,
+    "ratio10d3Pct": 0.44,
+    "up3Count": 6,
+    "dn3Count": 9
+  },
+  "benchmarks": [
+    {
+      "symbol": "SPY",
+      "close": 716.7,
+      "pct1d": -0.29,
+      "pct5d": -1.85,
+      "vs20emaPct": -2.69,
+      "vs50smaPct": -5.43,
+      "vs200smaPct": -1.93,
+      "distDays": 9,
+      "trend": "弱势破位"
+    },
+    {
+      "symbol": "QQQ",
+      "close": 633.93,
+      "pct1d": -0.65,
+      "pct5d": -3.88,
+      "vs20emaPct": -4.74,
+      "vs50smaPct": -10.34,
+      "vs200smaPct": -7.12,
+      "distDays": 9,
+      "trend": "弱势破位"
+    },
+    {
+      "symbol": "IWM",
+      "close": 268.87,
+      "pct1d": 0.65,
+      "pct5d": -0.46,
+      "vs20emaPct": -1.19,
+      "vs50smaPct": -2.99,
+      "vs200smaPct": -3.54,
+      "distDays": 7,
+      "trend": "弱势破位"
+    }
+  ],
+  "sectorEtfs": [
+    { "symbol": "XLV", "name": "医疗健康", "pct1d": -0.56, "pct5d": 1.39, "pct20d": 2.2, "rs20vsSpy": 9.4, "above20ema": true },
+    { "symbol": "XLU", "name": "公用事业/电力", "pct1d": 0.48, "pct5d": 0.14, "pct20d": 2.64, "rs20vsSpy": 9.84, "above20ema": true },
+    { "symbol": "XBI", "name": "生物科技", "pct1d": -0.14, "pct5d": 7.97, "pct20d": -0.58, "rs20vsSpy": 6.62, "above20ema": true },
+    { "symbol": "XLY", "name": "可选消费", "pct1d": -0.2, "pct5d": -1.43, "pct20d": 1.87, "rs20vsSpy": 9.07, "above20ema": true },
+    { "symbol": "XLF", "name": "金融", "pct1d": 0.71, "pct5d": 0.16, "pct20d": 0.68, "rs20vsSpy": 7.88, "above20ema": false }
+  ],
+  "marketFeatures": [
+    {
+      "label": "红灯防守与零风险持仓原则",
+      "body": "SPY/QQQ/IWM 全部跌破 20EMA、50SMA 与 200SMA，近 20 日派发日高达 9 天，VIX 维持 26.95 高位。红灯期新开仓权限锁定，所有主线与个股参与裁量封顶为「观察」。",
+      "callout": "danger"
+    },
+    {
+      "label": "华尔街大轮动（Great Rotation）",
+      "body": "资金剧烈撤离拥挤的 AI 算力与高估值软件（20D 均跌 14%~29%），切入现金流与定价权稳固的家装零售龙头、流媒体生态与创新生物医药。",
+      "callout": "info"
+    },
+    {
+      "label": "高乖离防追高与盘后 FDA 排雷",
+      "body": "DIS、HD 虽处强共振主线但距 20EMA 已达 +2.1x ATR，严格切换为回踩观察；VRTX 盘后突发 FDA 审批推迟 3 个月，已剔除聚焦池转入避坑预警。",
+      "callout": "warning"
+    }
+  ],
+  "mainlines": [
+    {
+      "theme": "家装零售与消费龙头",
+      "tier": "T1",
+      "stage": "加速",
+      "prevStatus": "—",
+      "currStatus": "延续",
+      "resonanceStatus": "🔥强共振主线",
+      "upTodayRatio": "4/6 (67%)",
+      "above20Pct": 83.0,
+      "avg5dPct": 4.82,
+      "avg20dPct": 12.6,
+      "leaders": ["HD(+7.0%)", "LOW(+5.8%)", "MCD(+3.5%)"],
+      "catalyst": "11/17–18 HD 与 LOW Q3 财报同店与营收双双跑赢预期，叠加美国消费者信心指数升至 103.3。",
+      "participation": "观察",
+      "keyValidation": "HD/LOW 缩量回踩 10EMA 不破且板块维持 75%+ 站上 20EMA",
+      "falsification": "HD 与 LOW 放量跌破 20EMA 且 XLY 跌破 20EMA"
+    },
+    {
+      "theme": "流媒体与数字广告平台",
+      "tier": "T1",
+      "stage": "发酵",
+      "prevStatus": "—",
+      "currStatus": "延续",
+      "resonanceStatus": "🔥强共振主线",
+      "upTodayRatio": "3/4 (75%)",
+      "above20Pct": 75.0,
+      "avg5dPct": 1.45,
+      "avg20dPct": 8.51,
+      "leaders": ["DIS(+2.6%)", "SPOT(+1.8%)", "NFLX(-0.7%)"],
+      "catalyst": "DIS Q4 财报双超预期并上调股息 33%；SPOT 受益高毛利变现与订阅提价护城河获机构上调目标价至 $620~$725。",
+      "participation": "观察",
+      "keyValidation": "SPOT 放量站稳 $618 延续，DIS 缩量回踩 $121~$122 企稳承接",
+      "falsification": "DIS 与 SPOT 双双放量跌破 20EMA"
+    },
+    {
+      "theme": "GLP-1与创新生物医药",
+      "tier": "T2",
+      "stage": "发酵",
+      "prevStatus": "—",
+      "currStatus": "延续",
+      "resonanceStatus": "🔥强共振主线",
+      "upTodayRatio": "3/5 (60%)",
+      "above20Pct": 80.0,
+      "avg5dPct": 3.5,
+      "avg20dPct": 6.32,
+      "leaders": ["AMGN(+6.3%)", "LLY(+0.7%)", "ABBV(+1.2%)"],
+      "catalyst": "XLV 位列全市场行业 ETF 动量第 1，机构防御资金持续增配具备专利护城河的创新药龙头。",
+      "participation": "观察",
+      "keyValidation": "LLY 守住财报 AVWAP 与 20EMA 且 XLV 创 20 日新高",
+      "falsification": "LLY 放量跌破 20EMA 且 XLV 丧失相对 SPY 超额收益"
+    },
+    {
+      "theme": "支付网络与数字金融",
+      "tier": "脉冲",
+      "stage": "启动",
+      "prevStatus": "—",
+      "currStatus": "延续",
+      "resonanceStatus": "⚡资金启动",
+      "upTodayRatio": "5/5 (100%)",
+      "above20Pct": 40.0,
+      "avg5dPct": -1.69,
+      "avg20dPct": -7.86,
+      "leaders": ["MA(+2.6%)", "V(+2.2%)", "AXP(-0.9%)"],
+      "catalyst": "当日 5/5 全线翻红，全球支付清算双寡头 MA/V 率先走出 RS 蓝点。",
+      "participation": "观察",
+      "keyValidation": "次日 MA/V 放量突破近 5 日高点并带动板块 20EMA 占比升至 60%+",
+      "falsification": "一日游冲高回落、MA/V 跌回 20EMA 下方"
+    }
+  ],
+  "fadingThemes": [
+    {
+      "theme": "AI芯片与HBM",
+      "subStage": "退潮·深退",
+      "above20Pct": 10.0,
+      "avg5dPct": -8.28,
+      "avg20dPct": -26.91,
+      "reason": "拥挤估值回调",
+      "capitalFlowTo": "新方向切换 → 消费零售与高壁垒医疗",
+      "riskHint": "SMH 20D 跌 25.6%，仅 QCOM 站上 20EMA，严禁左侧抄底"
+    },
+    {
+      "theme": "数据中心互联与温控硬件",
+      "subStage": "退潮·深退",
+      "above20Pct": 0.0,
+      "avg5dPct": -9.22,
+      "avg20dPct": -29.33,
+      "reason": "拥挤估值回调",
+      "capitalFlowTo": "新方向切换 → 防御消费与公用事业",
+      "riskHint": "全线位于 20EMA 下方，仅观察 DELL 财报日 AVWAP 能否构筑右侧底部"
+    },
+    {
+      "theme": "EDA与半导体设备垄断",
+      "subStage": "退潮·深退",
+      "above20Pct": 0.0,
+      "avg5dPct": -9.53,
+      "avg20dPct": -22.29,
+      "reason": "拥挤估值回调",
+      "capitalFlowTo": "新方向切换 → 消费与医疗",
+      "riskHint": "LRCX/AMAT/ASML 均放量破位，等待缩量筑底"
+    },
+    {
+      "theme": "电力电网与核电基建",
+      "subStage": "退潮·深退",
+      "above20Pct": 0.0,
+      "avg5dPct": -7.38,
+      "avg20dPct": -16.09,
+      "reason": "资金高低切",
+      "capitalFlowTo": "新方向切换 → 传统公用事业 XLU",
+      "riskHint": "数据中心资本开支预期扰动，暂不介入"
+    },
+    {
+      "theme": "网络安全壁垒",
+      "subStage": "退潮·初退",
+      "above20Pct": 25.0,
+      "avg5dPct": -2.6,
+      "avg20dPct": -16.2,
+      "reason": "宏观利率压制",
+      "capitalFlowTo": "新方向切换 → 消费与医疗",
+      "riskHint": "高估值软件受 4.85% 美债利率压制，等待利率回落与右侧企稳"
+    }
+  ],
+  "focusList": [
+    {
+      "symbol": "SPOT",
+      "moatTier": "CORE_MOAT",
+      "themes": ["流媒体与数字广告平台"],
+      "themeResonance": "🔥主线共振",
+      "close": 616.46,
+      "pct1d": 2.79,
+      "pct5d": 1.75,
+      "adr20Pct": 3.56,
+      "rvol": 1.25,
+      "dist20emaAtr": 1.2,
+      "eventAvwapDiffPct": 4.3,
+      "setups": ["RS蓝点", "WedgePop"],
+      "participation": "观察",
+      "entryPlan": "乖离健康(+1.2x ATR)；待大盘翻黄/绿灯后关注突破 $618.00 触发、达 +2.0R ($666.00) 减半推保本",
+      "stopPrice": 594.0,
+      "stopVsAdr": "1.02x ADR",
+      "catalyst": "Q3 订阅与毛利率稳健扩张 + 音频流媒体绝对龙头定价权，机构目标价上调至 $620~$725",
+      "riskWarning": "大盘红灯期新开仓锁定，仅放入 ToS 观察池",
+      "tosOrder": {
+        "orderMode": "OBSERVE_ONLY",
+        "shares": 0,
+        "entryTrigger": 618.0,
+        "limitCap": 623.5,
+        "stopPrice": 594.0,
+        "stopVsAdr": "1.02x ADR",
+        "lockTargetPrice": 666.0,
+        "positionPct": 0.0,
+        "riskPct": 0.0,
+        "primaryClipboard": "# 观察备选 SPOT: 大盘红灯暂不开新仓",
+        "ocoStopLeg": "",
+        "ocoLockLeg": "",
+        "freeRollNote": "待红灯解除后启用 ToS 1st Triggers OCO：突破 $618.00 进场，硬止损 $594.00，涨至 $666.00 减半推保本"
+      }
+    },
+    {
+      "symbol": "DIS",
+      "moatTier": "CORE_MOAT",
+      "themes": ["流媒体与数字广告平台"],
+      "themeResonance": "🔥主线共振",
+      "close": 125.6,
+      "pct1d": 2.52,
+      "pct5d": 2.65,
+      "adr20Pct": 2.7,
+      "rvol": 1.52,
+      "dist20emaAtr": 2.1,
+      "eventAvwapDiffPct": 15.2,
+      "setups": ["RS年新高", "WedgePop"],
+      "participation": "观察",
+      "entryPlan": "距 20EMA 已达 +2.1x ATR，严禁追高！等缩量回踩 10/20EMA ($121.50) 企稳再看",
+      "stopPrice": 119.5,
+      "stopVsAdr": "1.08x ADR",
+      "catalyst": "11/17 Q4 财报双超预期(EPS $1.77 vs $1.67) + 股息上调 33% + 自由现金流强劲",
+      "riskWarning": "短期偏离均线 >2.0x ATR，追高易遇获利回吐",
+      "tosOrder": {
+        "orderMode": "OBSERVE_ONLY",
+        "shares": 0,
+        "entryTrigger": 121.5,
+        "limitCap": 121.5,
+        "stopPrice": 118.2,
+        "stopVsAdr": "1.01x ADR",
+        "lockTargetPrice": 128.1,
+        "positionPct": 0.0,
+        "riskPct": 0.0,
+        "primaryClipboard": "# 观察备选 DIS: 高乖离等回踩且大盘红灯",
+        "ocoStopLeg": "",
+        "ocoLockLeg": "",
+        "freeRollNote": "严禁突破追高，仅观察回踩 $121.50 均线带的缩量承接"
+      }
+    },
+    {
+      "symbol": "HD",
+      "moatTier": "CORE_MOAT",
+      "themes": ["家装零售与消费龙头"],
+      "themeResonance": "🔥主线共振",
+      "close": 361.26,
+      "pct1d": 2.14,
+      "pct5d": 7.0,
+      "adr20Pct": 2.65,
+      "rvol": 1.35,
+      "dist20emaAtr": 2.1,
+      "eventAvwapDiffPct": 9.7,
+      "setups": ["RS60日新高", "WedgePop"],
+      "participation": "观察",
+      "entryPlan": "距 20EMA +2.1x ATR，不追高；等缩量回踩 10EMA ($353.00) 与 LOW 共振企稳",
+      "stopPrice": 348.0,
+      "stopVsAdr": "1.02x ADR",
+      "catalyst": "11/17 Q3 营收 $43.4B (+4.9%)、同店 +2.2%，北美家装寡头壁垒稳固",
+      "riskWarning": "短期涨幅偏大，警惕高利率扰动",
+      "tosOrder": {
+        "orderMode": "OBSERVE_ONLY",
+        "shares": 0,
+        "entryTrigger": 353.0,
+        "limitCap": 353.0,
+        "stopPrice": 344.5,
+        "stopVsAdr": "0.91x ADR",
+        "lockTargetPrice": 370.0,
+        "positionPct": 0.0,
+        "riskPct": 0.0,
+        "primaryClipboard": "# 观察备选 HD: 高乖离等回踩且大盘红灯",
+        "ocoStopLeg": "",
+        "ocoLockLeg": "",
+        "freeRollNote": "等回踩 $353.00 附近企稳且大盘转暖再挂回踩限价单"
+      }
+    },
+    {
+      "symbol": "MA",
+      "moatTier": "CORE_MOAT",
+      "themes": ["支付网络与数字金融"],
+      "themeResonance": "⚡资金启动",
+      "close": 659.97,
+      "pct1d": 1.94,
+      "pct5d": 2.58,
+      "adr20Pct": 2.42,
+      "rvol": 1.08,
+      "dist20emaAtr": 1.2,
+      "eventAvwapDiffPct": 7.7,
+      "setups": ["RS蓝点"],
+      "participation": "观察",
+      "entryPlan": "全球清算网络宽护城河，乖离温和；关注大盘止跌后放量突破 $662.00",
+      "stopPrice": 644.0,
+      "stopVsAdr": "1.00x ADR",
+      "catalyst": "消费韧性带动支付网络双寡头 MA/V 同步走出 RS 蓝点",
+      "riskWarning": null,
+      "tosOrder": {
+        "orderMode": "OBSERVE_ONLY",
+        "shares": 0,
+        "entryTrigger": 662.0,
+        "limitCap": 666.0,
+        "stopPrice": 644.0,
+        "stopVsAdr": "1.00x ADR",
+        "lockTargetPrice": 698.0,
+        "positionPct": 0.0,
+        "riskPct": 0.0,
+        "primaryClipboard": "# 观察备选 MA: 大盘红灯暂不开新仓",
+        "ocoStopLeg": "",
+        "ocoLockLeg": "",
+        "freeRollNote": "大盘翻黄灯后关注突破 $662.00，涨至 $698.00 (+2.0R) 减半推保本"
+      }
+    },
+    {
+      "symbol": "AAPL",
+      "moatTier": "CORE_MOAT",
+      "themes": ["科技生态巨头"],
+      "themeResonance": "🧊题材退潮",
+      "close": 355.58,
+      "pct1d": 0.43,
+      "pct5d": 0.89,
+      "adr20Pct": 2.46,
+      "rvol": 1.05,
+      "dist20emaAtr": 0.8,
+      "eventAvwapDiffPct": 7.3,
+      "setups": ["RS蓝点", "EMACrossback"],
+      "participation": "观察",
+      "entryPlan": "贴近 20EMA 缩量回踩结构紧致，待大盘转暖后可作核心护城河底仓备选",
+      "stopPrice": 347.0,
+      "stopVsAdr": "0.98x ADR",
+      "catalyst": "科技硬件重挫期间展现出极强的现金流与生态护城河抗跌属性",
+      "riskWarning": "所属科技巨头板块整体处于退潮期，防补跌",
+      "tosOrder": {
+        "orderMode": "OBSERVE_ONLY",
+        "shares": 0,
+        "entryTrigger": 356.5,
+        "limitCap": 358.7,
+        "stopPrice": 347.0,
+        "stopVsAdr": "0.98x ADR",
+        "lockTargetPrice": 375.5,
+        "positionPct": 0.0,
+        "riskPct": 0.0,
+        "primaryClipboard": "# 观察备选 AAPL: 大盘红灯暂不开新仓",
+        "ocoStopLeg": "",
+        "ocoLockLeg": "",
+        "freeRollNote": "待大盘解除红灯后关注 $356.50 触发，硬止损 $347.00"
+      }
+    }
+  ],
+  "avoidWarnings": [
+    {
+      "symbol": "VRTX",
+      "reason": "盘后 FDA 审批推迟",
+      "detail": "日线虽触发 RS 蓝点，但 11/25 盘后公告 FDA 将核心肾病新药 povetacicept 的 PDUFA 审批日推迟 3 个月至 2027/02/28，盘后承压下跌。已立即剔除聚焦池。"
+    },
+    {
+      "symbol": "NVDA",
+      "reason": "AI半导体深退破位",
+      "detail": "虽属宽护城河核心龙头，但右侧趋势破位（20日跌 -30.7%，位于 10/20/50/200 全部均线下方），严禁左侧接飞刀，耐心等待右侧重新站上 20EMA。"
+    }
+  ],
+  "highRvolWatch": [
+    {
+      "symbol": "DELL",
+      "theme": "数据中心互联与温控硬件",
+      "close": 297.06,
+      "pct1d": 0.6,
+      "gapPct": -9.38,
+      "rvol": 2.57,
+      "note": "11/24 财报超预期、AI 服务器积压飙至 $132.2B；25日低开 -9.38% 后放量深 V 翻红。锚定 11/25 财报日 AVWAP 观察右侧筑底。"
+    },
+    {
+      "symbol": "DE",
+      "theme": "工程机械与工业自动化",
+      "close": 641.02,
+      "pct1d": 4.44,
+      "gapPct": -4.2,
+      "rvol": 1.69,
+      "note": "北美农机寡头跳空低开 -4.20% 后放量反包收涨 +4.44%，观察能否重新站稳 20EMA。"
+    },
+    {
+      "symbol": "DIS",
+      "theme": "流媒体与数字广告平台",
+      "close": 125.6,
+      "pct1d": 2.52,
+      "gapPct": -0.43,
+      "rvol": 1.52,
+      "note": "RS 年新高 + WedgePop 放量延续，基本面与题材共振强，等回踩不追高。"
+    },
+    {
+      "symbol": "MU",
+      "theme": "AI芯片与HBM",
+      "close": 601.25,
+      "pct1d": -4.53,
+      "gapPct": -8.71,
+      "rvol": 1.42,
+      "note": "大幅跳空低开延续派发，确认存储与 AI 硬件主线处于深退阶段。"
+    }
+  ],
+  "nextDayPlan": {
+    "openingOrder": [
+      "SPOT（🏰核心壁垒·乖离健康，放入ToS观察栏看 $618 承接）",
+      "DIS（🏰核心壁垒·等缩量回踩 $121.50 均线带，勿追高）",
+      "HD（🏰核心壁垒·与 LOW 同看 $353 回踩承接）",
+      "MA（🏰清算双寡头·看与 V 能否放量延续）",
+      "DELL（财报深V·看能否守住 11/25 财报日 AVWAP）"
+    ],
+    "exposureNote": "大盘红灯（Open Heat 锁定 0% 新开仓）：100% 现金防守无风险；若持有已推保本的老仓无风险底仓，只要不破 21EMA 可继续留仓。",
+    "keyTriggers": [
+      "转暖信号 1：SPY / QQQ 收复 10EMA 且停止新增放量派发日",
+      "转暖信号 2：VIX 回落至 22 以下，核心护城河池涨 ≥3% 家数多于跌 ≥3%",
+      "执行铁律：红灯未解除前绝不挂出突破追高单，耐心等待高弹性护城河龙头的缩量回踩"
+    ]
+  },
+  "conclusion": {
+    "summary": "大盘处于红灯高波动防守期（SPY/QQQ/IWM 破位、VIX 26.95），账户严守空仓/零风险底线，新开仓阀门锁定。资金正从高拥挤 AI 算力撤往具备稳健现金流与定价权护城河的家装零售（HD/LOW）、流媒体生态（SPOT/DIS）与创新医药（LLY/AMGN），已将上述 ADR≥2.4% 的核心壁垒龙头导入 thinkorswim 观察池静待大盘转暖。",
+    "diffFromPrevDay": "已升级至 SSOT v1.1（集成持仓 Free-Roll 状态机、3.0% Open Heat 阀门、护城河分层与 ToS 原生订单体系）。"
+  }
+}

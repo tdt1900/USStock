@@ -1,0 +1,15 @@
+# Virtual environment & Python caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local market data caches & transient previews
+data/cache/
+
+# OS & editor files
+.DS_Store
+*.swp
+.vscode/
+.idea/

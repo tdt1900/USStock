@@ -1,0 +1,11 @@
+[project]
+name = "us-stock-swing-agent"
+version = "0.1.0"
+description = "US Top-100 Active Mid/Large-Cap Swing Trading & Review Toolkit (Skill + Python)"
+requires-python = ">=3.10"
+dependencies = [
+    "yfinance>=0.2.50",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "tabulate>=0.9.0",
+]
