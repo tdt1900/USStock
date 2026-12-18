@@ -14,21 +14,33 @@ from usstock.portal import templating, ui_tokens
 
 NAV_ITEMS = [
     {"id": "home", "label": "总览", "href": "/"},
-    {"id": "daily", "label": "日复盘", "href": "/daily"},
-    {"id": "positions", "label": "交易台账", "href": "/positions"},
-    {"id": "premarket", "label": "盘前雷达", "href": "/premarket"},
-    {"id": "weekly", "label": "周复盘", "href": "/weekly"},
-    {"id": "universe", "label": "Top 100 池", "href": "/universe"},
-    {"id": "backtest", "label": "回测台账", "href": "/backtest"},
-    {"id": "health", "label": "作业健康", "href": "/health"},
-    {"id": "settings", "label": "设置", "href": "/settings"},
+    {"id": "review", "label": "盘面复盘", "href": "/daily"},
+    {"id": "desk", "label": "交易台账", "href": "/positions"},
+    {"id": "research", "label": "选股与回测", "href": "/universe"},
+    {"id": "system", "label": "系统", "href": "/health"},
 ]
+
+SUB_NAV_GROUPS: dict[str, list[dict[str, str]]] = {
+    "review": [
+        {"id": "daily", "label": "日复盘", "href": "/daily"},
+        {"id": "premarket", "label": "盘前雷达", "href": "/premarket"},
+        {"id": "weekly", "label": "周复盘", "href": "/weekly"},
+    ],
+    "research": [
+        {"id": "universe", "label": "Top 100 护城河池", "href": "/universe"},
+        {"id": "backtest", "label": "路径回测台账", "href": "/backtest"},
+    ],
+    "system": [
+        {"id": "health", "label": "作业健康与审计", "href": "/health"},
+        {"id": "settings", "label": "密钥与飞书告警", "href": "/settings"},
+    ],
+}
 
 COMMON_CSS = (
     ui_tokens.ROOT_CSS
     + """
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { overflow-y: scroll; -webkit-text-size-adjust: 100%; }
+html { overflow-y: scroll; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body {
   background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -43,6 +55,8 @@ body {
 .nav-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; white-space: nowrap; display: inline-flex; align-items: center; transition: color .12s, background .12s; }
 .nav-links a:hover { color: var(--text); background: var(--panel2); }
 .nav-links a.active { color: var(--bg); background: var(--blue); }
+.nav-links a.nav-alert { color: var(--red); }
+.nav-links a.active.nav-alert { color: #fff; background: var(--red); }
 .nav-search { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .nav-search input { width: 120px; padding: 5px 9px; font-size: 12.5px; border-radius: 7px; background: var(--bg); border: 1px solid var(--border); color: var(--text); outline: none; text-transform: uppercase; }
 .nav-search input:focus { border-color: var(--blue); width: 150px; }
@@ -136,25 +150,72 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; margin-t
 .drawer.open { right: 0; }
 .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
 .drawer-body { padding: 16px 18px 40px; overflow-y: auto; flex: 1; }
-/* Tabs */
-.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
-.tab-btn { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: color .12s, border-color .12s; }
-.tab-btn:hover { color: var(--text); }
-.tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+/* Tabs & Sub-navigation */
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab-btn, a.tab-link { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; transition: color .12s, border-color .12s; }
+.tab-btn:hover, a.tab-link:hover { color: var(--text); }
+.tab-btn.active, a.tab-link.active { color: var(--blue); border-bottom-color: var(--blue); }
 .tab-pane { display: none; }
 .tab-pane.active { display: block; }
+/* Quick-jump anchors */
+.anchor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 16px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.anchor-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+.anchor-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); text-decoration: none; transition: color .12s, border-color .12s; }
+.anchor-pill:hover { color: var(--blue); border-color: var(--blue); }
+/* Collapsible panels */
+details.fold-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; }
+details.fold-card > summary { list-style: none; cursor: pointer; padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14.5px; font-weight: 700; user-select: none; }
+details.fold-card > summary::-webkit-details-marker { display: none; }
+details.fold-card > summary .fold-left { display: inline-flex; align-items: center; gap: 8px; }
+details.fold-card > summary .fold-arrow { display: inline-block; font-size: 11px; color: var(--muted); transition: transform .15s; }
+details.fold-card[open] > summary .fold-arrow { transform: rotate(90deg); color: var(--blue); }
+details.fold-card[open] > summary { border-bottom: 1px solid var(--border); }
+details.fold-card .fold-body { padding: 14px 18px 16px; }
+.scroll-target { scroll-margin-top: 68px; }
 """
 )
 
 
-def base_ctx(active_nav: str, title: str, *, auth_enabled: bool = False) -> dict[str, Any]:
+def base_ctx(active_nav: str, title: str, *, active_sub: str = "", auth_enabled: bool = False) -> dict[str, Any]:
     return {
         "title": title,
         "active_nav": active_nav,
+        "active_sub": active_sub,
         "nav_items": NAV_ITEMS,
+        "sub_nav_items": SUB_NAV_GROUPS.get(active_nav, []),
         "common_css": COMMON_CSS,
         "auth_enabled": auth_enabled,
     }
+
+
+def _enrich_positions(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], float, float, float]:
+    equity = float(cfg.get("accountEquity", 100000.0) or 100000.0)
+    max_heat = float(cfg.get("maxOpenHeatPct", 3.0) or 3.0)
+    open_heat = 0.0
+    enriched: list[dict[str, Any]] = []
+    for p in cfg.get("positions") or []:
+        shares = float(p.get("shares", 0))
+        entry = float(p.get("entryPrice", 0))
+        stop = float(p.get("stopPrice", 0))
+        is_free = stop >= entry > 0
+        risk_pct = (max(0.0, (entry - stop) * shares) / equity * 100.0) if (equity > 0 and not is_free) else 0.0
+        open_heat += risk_pct
+        one_r = max(0.01, entry - stop) if not is_free else 0.0
+        enriched.append(
+            {
+                "symbol": str(p.get("symbol", "")).upper(),
+                "shares": shares,
+                "entryPrice": entry,
+                "stopPrice": stop,
+                "isFree": is_free,
+                "riskPct": round(risk_pct, 2),
+                "target2R": round(entry + 2.0 * one_r, 2) if one_r > 0 else None,
+                "note": p.get("note") or p.get("notes") or "",
+            }
+        )
+    heat_pct = min(100.0, (open_heat / max_heat * 100.0) if max_heat > 0 else 0.0)
+    return enriched, round(open_heat, 2), max_heat, heat_pct
 
 
 def load_daily_doc(date: str | None = None) -> tuple[dict[str, Any] | None, list[str]]:
@@ -188,6 +249,7 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             }
         )
     positions = load_positions_config()
+    enriched_pos, open_heat, max_heat, heat_pct = _enrich_positions(positions)
     universe = read_json(DATA_DIR / "active_top100.json", default={}) or {}
     backtest = read_json(BACKTEST_DIR / "history.json", default={}) or {}
     premarket_dates = list_json_dates(PREMARKET_DIR)
@@ -199,7 +261,13 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             "daily_count": len(dates),
             "history_rows": history_rows,
             "positions_cfg": positions,
-            "pos_count": len(positions.get("positions", [])),
+            "positions_preview": enriched_pos,
+            "open_heat": open_heat,
+            "max_heat": max_heat,
+            "heat_pct": heat_pct,
+            "pos_count": len(enriched_pos),
+            "focus_preview": (latest_doc.get("focusList") or [])[:6] if latest_doc else [],
+            "opening_order": ((latest_doc.get("nextDayPlan") or {}).get("openingOrder") or []) if latest_doc else [],
             "universe_count": len(universe.get("stocks", [])),
             "universe_updated": universe.get("updated_at", "—"),
             "backtest_count": len(backtest.get("records", [])),
@@ -212,47 +280,24 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
 
 def build_daily_context(date: str | None = None, *, auth_enabled: bool = False) -> dict[str, Any]:
     doc, dates = load_daily_doc(date)
-    ctx = base_ctx("daily", f"日复盘 · {doc['date']}" if doc else "日复盘", auth_enabled=auth_enabled)
+    ctx = base_ctx("review", f"日复盘 · {doc['date']}" if doc else "日复盘", active_sub="daily", auth_enabled=auth_enabled)
     ctx.update({"doc": doc, "all_dates": dates})
     return ctx
 
 
 def build_positions_context(*, auth_enabled: bool = False, flash: str = "", active_tab: str = "positions") -> dict[str, Any]:
     cfg = load_positions_config()
-    equity = float(cfg.get("accountEquity", 100000.0) or 100000.0)
-    max_heat = float(cfg.get("maxOpenHeatPct", 3.0) or 3.0)
-    open_heat = 0.0
-    enriched = []
-    for p in cfg.get("positions") or []:
-        shares = float(p.get("shares", 0))
-        entry = float(p.get("entryPrice", 0))
-        stop = float(p.get("stopPrice", 0))
-        is_free = stop >= entry > 0
-        risk_pct = (max(0.0, (entry - stop) * shares) / equity * 100.0) if (equity > 0 and not is_free) else 0.0
-        open_heat += risk_pct
-        one_r = max(0.01, entry - stop) if not is_free else 0.0
-        enriched.append(
-            {
-                "symbol": str(p.get("symbol", "")).upper(),
-                "shares": shares,
-                "entryPrice": entry,
-                "stopPrice": stop,
-                "isFree": is_free,
-                "riskPct": round(risk_pct, 2),
-                "target2R": round(entry + 2.0 * one_r, 2) if one_r > 0 else None,
-                "note": p.get("note") or p.get("notes") or "",
-            }
-        )
+    enriched, open_heat, max_heat, heat_pct = _enrich_positions(cfg)
     tab = active_tab if active_tab in ("positions", "journal") else "positions"
     journal_summary = summarize_journal(load_journal_lots())
-    ctx = base_ctx("positions", "交易台账 · 持仓与实盘", auth_enabled=auth_enabled)
+    ctx = base_ctx("desk", "交易台账 · 持仓与实盘", auth_enabled=auth_enabled)
     ctx.update(
         {
             "cfg": cfg,
             "positions": enriched,
-            "open_heat": round(open_heat, 2),
+            "open_heat": open_heat,
             "max_heat": max_heat,
-            "heat_pct": min(100.0, (open_heat / max_heat * 100.0) if max_heat > 0 else 0.0),
+            "heat_pct": heat_pct,
             "journal": journal_summary,
             "active_tab": tab,
             "flash": flash,
@@ -265,7 +310,7 @@ def build_premarket_context(date: str | None = None, *, auth_enabled: bool = Fal
     dates = list_json_dates(PREMARKET_DIR)
     target = date if (date and date in dates) else (dates[0] if dates else None)
     doc = read_json(PREMARKET_DIR / f"{target}.json") if target else None
-    ctx = base_ctx("premarket", f"盘前雷达 · {target}" if target else "盘前雷达", auth_enabled=auth_enabled)
+    ctx = base_ctx("review", f"盘前雷达 · {target}" if target else "盘前雷达", active_sub="premarket", auth_enabled=auth_enabled)
     ctx.update({"doc": doc, "all_dates": dates, "selected_date": target})
     return ctx
 
@@ -274,7 +319,7 @@ def build_weekly_context(date: str | None = None, *, auth_enabled: bool = False)
     dates = list_json_dates(WEEKLY_DIR)
     target = date if (date and date in dates) else (dates[0] if dates else None)
     doc = read_json(WEEKLY_DIR / f"{target}.json") if target else None
-    ctx = base_ctx("weekly", f"周复盘 · {target}" if target else "周复盘", auth_enabled=auth_enabled)
+    ctx = base_ctx("review", f"周复盘 · {target}" if target else "周复盘", active_sub="weekly", auth_enabled=auth_enabled)
     ctx.update({"doc": doc, "all_dates": dates, "selected_date": target})
     return ctx
 
@@ -287,7 +332,7 @@ def build_universe_context(*, auth_enabled: bool = False) -> dict[str, Any]:
         for sym in tickers:
             sym_themes.setdefault(sym, []).append(tname)
     stocks = [dict(s, themes=sym_themes.get(str(s.get("symbol", "")).upper(), [])) for s in uni.get("stocks", [])]
-    ctx = base_ctx("universe", "Top 100 护城河池", auth_enabled=auth_enabled)
+    ctx = base_ctx("research", "Top 100 护城河池", active_sub="universe", auth_enabled=auth_enabled)
     ctx.update({"meta": uni, "stocks": stocks, "theme_names": sorted(themes_cfg.keys())})
     return ctx
 
@@ -299,7 +344,7 @@ def build_backtest_context(*, auth_enabled: bool = False) -> dict[str, Any]:
     wins = [r for r in settled if r.get("verdict") in ("对了", "对了·避坑", "观察·走强")]
     free_rolls = [r for r in settled if r.get("free_roll_unlocked") is True]
     rs = [float(r["realized_r"]) for r in settled if r.get("realized_r") is not None]
-    ctx = base_ctx("backtest", "回测台账", auth_enabled=auth_enabled)
+    ctx = base_ctx("research", "回测台账", active_sub="backtest", auth_enabled=auth_enabled)
     ctx.update(
         {
             "records": records,
@@ -323,7 +368,7 @@ def build_journal_context(*, auth_enabled: bool = False, flash: str = "") -> dic
 def build_health_context(*, auth_enabled: bool = False) -> dict[str, Any]:
     runs = recent_job_runs(limit=30)
     failed = [r for r in runs if r.get("status") == "failed"]
-    ctx = base_ctx("health", "作业健康与审计", auth_enabled=auth_enabled)
+    ctx = base_ctx("system", "作业健康与审计", active_sub="health", auth_enabled=auth_enabled)
     ctx.update(
         {
             "runs": runs,
@@ -337,7 +382,7 @@ def build_health_context(*, auth_enabled: bool = False) -> dict[str, Any]:
 
 
 def build_settings_context(*, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
-    ctx = base_ctx("settings", "密钥与告警设置", auth_enabled=auth_enabled)
+    ctx = base_ctx("system", "密钥与告警设置", active_sub="settings", auth_enabled=auth_enabled)
     ctx.update({"rows": list_settings_view(), "flash": flash})
     return ctx
 

@@ -8,7 +8,10 @@
   <div class="hdr-right">
     {% if latest_doc %}
     <a class="btn" href="/daily?date={{ latest_doc.date }}">打开最新日复盘 ({{ latest_doc.date }})</a>
+    <a class="btn btn-alt" href="/premarket">盘前雷达</a>
     <a class="btn btn-alt" href="/api/tos-watchlist">导出 ToS Watchlist</a>
+    {% else %}
+    <a class="btn btn-alt" href="/premarket">盘前雷达</a>
     {% endif %}
   </div>
 </header>
@@ -26,20 +29,88 @@
     {% endif %}
   </div>
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">当前持仓 / 账户净值</span><a class="stat-sub" href="/positions" style="color:var(--blue);text-decoration:none;">管理 →</a></div>
+    <div class="stat-top"><span class="stat-label">当前持仓 / 账户净值</span><a class="stat-sub" href="/positions" style="color:var(--blue);text-decoration:none;">交易台账 →</a></div>
     <div class="stat-val">{{ pos_count }} 只 · {{ positions_cfg.accountEquity|money }}</div>
-    <div class="stat-meta">Open Heat 上限 {{ positions_cfg.maxOpenHeatPct or 3.0 }}% · 单笔风险 {{ positions_cfg.defaultRiskPct or 0.85 }}%</div>
+    <div class="stat-meta">Open Heat {{ "%.2f"|format(open_heat) }}% / {{ "%.1f"|format(max_heat) }}% · 单笔风险 {{ positions_cfg.defaultRiskPct or 0.85 }}%</div>
   </div>
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">活跃护城河核心池</span><a class="stat-sub" href="/universe" style="color:var(--blue);text-decoration:none;">查看 →</a></div>
+    <div class="stat-top"><span class="stat-label">活跃护城河核心池</span><a class="stat-sub" href="/universe" style="color:var(--blue);text-decoration:none;">选股池 →</a></div>
     <div class="stat-val">{{ universe_count }} 只</div>
     <div class="stat-meta">更新于 {{ universe_updated }} · ADR≥2.2%</div>
   </div>
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">历史归档 &amp; 回测</span><a class="stat-sub" href="/backtest" style="color:var(--blue);text-decoration:none;">台账 →</a></div>
+    <div class="stat-top"><span class="stat-label">历史归档 &amp; 回测</span><a class="stat-sub" href="/backtest" style="color:var(--blue);text-decoration:none;">回测 →</a></div>
     <div class="stat-val">{{ daily_count }} 份日复盘</div>
     <div class="stat-meta">回测样本 {{ backtest_count }} 条 · 盘前 {{ latest_premarket or "—" }} · 周报 {{ latest_weekly or "—" }}</div>
   </div>
+</div>
+
+{% set bar_cls = 'bar-red' if open_heat >= max_heat else ('bar-amber' if open_heat >= max_heat * 0.7 else 'bar-green') %}
+<div class="grid-2">
+  <section class="card port-sec">
+    <h2>持仓 Open Heat 阀门摘要<a class="hint" href="/positions" style="color:var(--blue);text-decoration:none;">管理持仓与实盘账本 →</a></h2>
+    <div class="heat-bar-box">
+      <div class="heat-meta">
+        <span>未推保本在险敞口: <b>{{ "%.2f"|format(open_heat) }}%</b> / {{ "%.1f"|format(max_heat) }}%</span>
+        <span class="{{ 'pos' if open_heat < max_heat else 'neg' }}">{{ '✅ 剩余 ' ~ "%.2f"|format(max_heat - open_heat) ~ '%' if open_heat < max_heat else '🔒 已触及风险红线' }}</span>
+      </div>
+      <div class="heat-track"><div class="heat-fill {{ bar_cls }}" style="width:{{ '%.1f'|format(heat_pct) }}%"></div></div>
+    </div>
+    {% if positions_preview %}
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>状态</th><th>成本 / 止损</th><th>单笔在险</th></tr></thead>
+        <tbody>
+          {% for p in positions_preview %}
+          <tr>
+            <td><span class="ticker" data-sym="{{ p.symbol }}">{{ p.symbol }}</span></td>
+            <td>{% if p.isFree %}<span class="badge badge-green">🟢 无风险</span>{% else %}<span class="badge badge-red">🔴 有风险</span>{% endif %}</td>
+            <td>${{ "%.2f"|format(p.entryPrice) }} → <span class="{{ 'pos' if p.isFree else 'neg' }}">${{ "%.2f"|format(p.stopPrice) }}</span></td>
+            <td>{{ "%.2f"|format(p.riskPct) }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-box">当前空仓（100% 现金无风险状态）。可前往 <a href="/positions" style="color:var(--blue);">交易台账</a> 录入或导入 ToS CSV。</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>最新 Focus List &amp; 盘前入口
+      <span class="btn-row" style="margin-top:0;">
+        <a class="btn btn-alt" href="/premarket" style="padding:3px 9px;font-size:11.5px;">盘前雷达{% if latest_premarket %} ({{ latest_premarket }}){% endif %}</a>
+        <a class="btn btn-alt" href="/weekly" style="padding:3px 9px;font-size:11.5px;">周复盘{% if latest_weekly %} ({{ latest_weekly }}){% endif %}</a>
+      </span>
+    </h2>
+    {% if opening_order %}
+    <div style="margin-bottom:10px;font-size:12.5px;">
+      <span class="muted" style="margin-right:6px;">开盘优先盯盘:</span>
+      {% for sym in opening_order %}<span class="ticker" data-sym="{{ sym|clean_sym }}">{{ sym }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if focus_preview %}
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>裁量</th><th>形态</th><th>现价 / 硬止损</th></tr></thead>
+        <tbody>
+          {% for s in focus_preview %}
+          {% set p_cls = 'badge-green' if s.participation == '跟踪' else ('badge-amber' if s.participation == '观察' else ('badge-orange' if s.participation == '降权' else 'badge-red')) %}
+          <tr>
+            <td><span class="ticker" data-sym="{{ s.symbol|clean_sym }}">{{ s.symbol }}</span></td>
+            <td><span class="badge {{ p_cls }}">{{ s.participation }}</span></td>
+            <td>{% for tag in (s.setups or [])[:2] %}<span class="tag">{{ tag }}</span>{% else %}—{% endfor %}</td>
+            <td>${{ "%.2f"|format(s.close) }} / <span class="neg">${{ "%.2f"|format(s.stopPrice) }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-box">最新日复盘暂无聚焦标的，建议管住手观察或刷新 <a href="/premarket" style="color:var(--blue);">盘前雷达</a>。</div>
+    {% endif %}
+  </section>
 </div>
 
 <section class="card">

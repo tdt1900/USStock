@@ -27,6 +27,13 @@
 </div>
 
 <main class="page-wrap">
+{% if sub_nav_items %}
+<nav class="tabs" aria-label="二级导航">
+  {% for sub in sub_nav_items %}
+  <a href="{{ sub.href }}" id="subnav-{{ sub.id }}" class="tab-link {% if active_sub == sub.id %}active{% endif %}">{{ sub.label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
 {% block content %}{% endblock %}
 <footer class="foot">USStock · 美股护城河高弹性波段工作台 · 单击代码高亮，双击打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
 </main>
@@ -99,12 +106,12 @@
     }
   });
 
-  var hb = document.getElementById('nav-health');
+  var hb = document.getElementById('nav-system');
   if (hb && window.fetch) {
     fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d && d.recentFailed > 0) {
-        hb.textContent = '作业异常(' + d.recentFailed + ')';
-        hb.style.color = 'var(--red)';
+        hb.textContent = '系统(' + d.recentFailed + '异常)';
+        hb.classList.add('nav-alert');
       }
     }).catch(function(){});
   }

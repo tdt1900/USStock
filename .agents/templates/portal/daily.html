@@ -24,13 +24,24 @@
   </div>
 </header>
 
+<nav class="anchor-bar" aria-label="日复盘快捷锚点">
+  <span class="anchor-label">快速跳转</span>
+  {% if doc.portfolioSummary %}<a class="anchor-pill" href="#sec-portfolio">0. 持仓阀门</a>{% endif %}
+  <a class="anchor-pill" href="#sec-regime">大盘与宽度</a>
+  <a class="anchor-pill" href="#sec-mainlines">1. 活跃主线 ({{ doc.mainlines|length }})</a>
+  <a class="anchor-pill" href="#sec-focus">2. Focus List ({{ doc.focusList|length }})</a>
+  <a class="anchor-pill" href="#sec-avoid">3. 避坑预警 ({{ doc.avoidWarnings|length }})</a>
+  <a class="anchor-pill" href="#sec-details">4. 市场细节 (折叠)</a>
+  <a class="anchor-pill" href="#sec-plan">5. 次日计划</a>
+</nav>
+
 {% if doc.portfolioSummary %}
 {% set ps = doc.portfolioSummary %}
 {% set heat = ps.openHeatPct|float %}
 {% set max_heat = ps.maxOpenHeatPct|float %}
 {% set pct_bar = ([100.0, (heat / max_heat * 100.0) if max_heat > 0 else 0.0]|min) %}
 {% set bar_cls = 'bar-red' if heat >= max_heat else ('bar-amber' if heat >= max_heat * 0.7 else 'bar-green') %}
-<section class="card port-sec">
+<section id="sec-portfolio" class="card port-sec scroll-target">
   <h2>0. 账户在险阀门 &amp; 手上持仓去留裁决（Free-Roll Tracker）
     <span class="hint">净值 {{ ps.accountEquity|money }} · 总仓位 {{ "%.1f"|format(ps.totalExposurePct) }}% (🟢无风险 {{ ps.riskFreeCount }} / 🔴有风险 {{ ps.atRiskCount }}) · <a href="/positions" style="color:var(--blue);text-decoration:none;">编辑持仓 →</a></span>
   </h2>
@@ -74,7 +85,7 @@
 </section>
 {% endif %}
 
-<div class="stats-grid">
+<div id="sec-regime" class="stats-grid scroll-target">
   {% for b in doc.benchmarks %}
   <div class="stat-card">
     <div class="stat-top"><span class="stat-label">{{ b.symbol }}</span><span class="stat-sub">{{ b.trend }}</span></div>
@@ -111,7 +122,7 @@
 </div>
 {% endif %}
 
-<section class="card">
+<section id="sec-mainlines" class="card scroll-target">
   <h2>1. 活跃题材 / 主线生命周期（T1/T2 跨日追踪）<span class="hint">点击任意股票代码可全页联动高亮（Esc 取消）</span></h2>
   <div class="tbl-wrap">
     <table>
@@ -138,7 +149,7 @@
   </div>
 </section>
 
-<section class="card">
+<section id="sec-focus" class="card scroll-target">
   <h2>2. 护城河高弹性聚焦池（Focus List · ADR≥2.2% · 含 ToS 条件单）<span class="hint">仓位上限：{{ r.maxExposure }}</span></h2>
   <div class="tbl-wrap">
     <table>
@@ -188,92 +199,111 @@
   </div>
 </section>
 
-<div class="grid-2">
-  <section class="card">
-    <h2>3. ⚠️ 避坑与排雷预警（Avoid Warnings）</h2>
+<section id="sec-avoid" class="card scroll-target">
+  <h2>3. ⚠️ 避坑与排雷预警（Avoid Warnings）<span class="hint">共 {{ doc.avoidWarnings|length }} 条</span></h2>
+  {% if doc.avoidWarnings %}
+  <div class="grid-2">
     {% for a in doc.avoidWarnings %}
-    <div class="avoid-card">
+    <div class="avoid-card" style="margin-bottom:0;">
       <div><span class="ticker" data-sym="{{ a.symbol|clean_sym }}">{{ a.symbol }}</span> <span class="badge badge-red">{{ a.reason }}</span></div>
       <div class="avoid-body">{{ a.detail }}</div>
     </div>
-    {% else %}
-    <div class="empty-box">今日无新增重大排雷预警。</div>
     {% endfor %}
-  </section>
-  <section class="card">
-    <h2>4. 退潮 / 分歧老主线追踪</h2>
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>题材</th><th>子阶段</th><th>&gt;20E</th><th>5D / 20D</th><th>退潮主因</th><th>资金去向</th><th>风控提示</th></tr></thead>
-        <tbody>
-          {% for f in doc.fadingThemes %}
-          <tr>
-            <td><b>{{ f.theme }}</b></td>
-            <td><span class="badge badge-red">{{ f.subStage }}</span></td>
-            <td>{{ "%.0f"|format(f.above20Pct) }}%</td>
-            <td>5D {{ f.avg5dPct|pct }} / 20D {{ f.avg20dPct|pct }}</td>
-            <td>{{ f.reason }}</td>
-            <td>{{ f.capitalFlowTo }}</td>
-            <td class="wrap">{{ f.riskHint }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="muted">无</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  </div>
+  {% else %}
+  <div class="empty-box">今日无新增重大排雷预警。</div>
+  {% endif %}
+</section>
+
+<div id="sec-details" class="scroll-target">
+  <details class="fold-card">
+    <summary>
+      <span class="fold-left"><span class="fold-arrow">▶</span> 4. 退潮 / 分歧老主线追踪</span>
+      <span class="hint">{{ doc.fadingThemes|length }} 条 · 点击展开</span>
+    </summary>
+    <div class="fold-body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>题材</th><th>子阶段</th><th>&gt;20E</th><th>5D / 20D</th><th>退潮主因</th><th>资金去向</th><th>风控提示</th></tr></thead>
+          <tbody>
+            {% for f in doc.fadingThemes %}
+            <tr>
+              <td><b>{{ f.theme }}</b></td>
+              <td><span class="badge badge-red">{{ f.subStage }}</span></td>
+              <td>{{ "%.0f"|format(f.above20Pct) }}%</td>
+              <td>5D {{ f.avg5dPct|pct }} / 20D {{ f.avg20dPct|pct }}</td>
+              <td>{{ f.reason }}</td>
+              <td>{{ f.capitalFlowTo }}</td>
+              <td class="wrap">{{ f.riskHint }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted">无</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
-  </section>
+  </details>
+
+  <details class="fold-card">
+    <summary>
+      <span class="fold-left"><span class="fold-arrow">▶</span> 5. 今日高 RVOL 异动追踪</span>
+      <span class="hint">{{ doc.highRvolWatch|length }} 条 · 点击展开</span>
+    </summary>
+    <div class="fold-body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>代码</th><th>题材</th><th>现价</th><th>1日</th><th>跳空</th><th>RVOL</th><th>异动解读</th></tr></thead>
+          <tbody>
+            {% for x in doc.highRvolWatch %}
+            <tr>
+              <td><span class="ticker" data-sym="{{ x.symbol|clean_sym }}">{{ x.symbol }}</span></td>
+              <td>{{ x.theme }}</td>
+              <td>${{ "%.2f"|format(x.close) }}</td>
+              <td>{{ x.pct1d|pct }}</td>
+              <td>{{ x.gapPct|pct }}</td>
+              <td><b>{{ "%.2f"|format(x.rvol) }}x</b></td>
+              <td class="wrap">{{ x.note }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted">无</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <details class="fold-card">
+    <summary>
+      <span class="fold-left"><span class="fold-arrow">▶</span> 6. 核心行业 ETF 动量前排</span>
+      <span class="hint">{{ doc.sectorEtfs|length }} 只 · 点击展开</span>
+    </summary>
+    <div class="fold-body">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>ETF</th><th>1日</th><th>5日</th><th>20日</th><th>20D超额</th><th>&gt;20E</th></tr></thead>
+          <tbody>
+            {% for e in doc.sectorEtfs %}
+            <tr>
+              <td><b>{{ e.symbol }}</b> {{ e.name }}</td>
+              <td>{{ e.pct1d|pct }}</td>
+              <td>{{ e.pct5d|pct }}</td>
+              <td>{{ e.pct20d|pct }}</td>
+              <td>{{ e.rs20vsSpy|pct }}</td>
+              <td>{% if e.above20ema %}<span class="pos">是</span>{% else %}<span class="neg">否</span>{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="muted">无</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
 </div>
 
-<div class="grid-2">
-  <section class="card">
-    <h2>5. 今日高 RVOL 异动追踪</h2>
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>代码</th><th>题材</th><th>现价</th><th>1日</th><th>跳空</th><th>RVOL</th><th>异动解读</th></tr></thead>
-        <tbody>
-          {% for x in doc.highRvolWatch %}
-          <tr>
-            <td><span class="ticker" data-sym="{{ x.symbol|clean_sym }}">{{ x.symbol }}</span></td>
-            <td>{{ x.theme }}</td>
-            <td>${{ "%.2f"|format(x.close) }}</td>
-            <td>{{ x.pct1d|pct }}</td>
-            <td>{{ x.gapPct|pct }}</td>
-            <td><b>{{ "%.2f"|format(x.rvol) }}x</b></td>
-            <td class="wrap">{{ x.note }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="muted">无</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  <section class="card">
-    <h2>6. 核心行业 ETF 动量前排</h2>
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>ETF</th><th>1日</th><th>5日</th><th>20日</th><th>20D超额</th><th>&gt;20E</th></tr></thead>
-        <tbody>
-          {% for e in doc.sectorEtfs %}
-          <tr>
-            <td><b>{{ e.symbol }}</b> {{ e.name }}</td>
-            <td>{{ e.pct1d|pct }}</td>
-            <td>{{ e.pct5d|pct }}</td>
-            <td>{{ e.pct20d|pct }}</td>
-            <td>{{ e.rs20vsSpy|pct }}</td>
-            <td>{% if e.above20ema %}<span class="pos">是</span>{% else %}<span class="neg">否</span>{% endif %}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6" class="muted">无</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
-
-<section class="card">
+<section id="sec-plan" class="card scroll-target">
   <h2>7. 次日交易计划 &amp; 复盘结论</h2>
   <div class="grid-2">
     <div>

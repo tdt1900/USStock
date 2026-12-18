@@ -139,6 +139,34 @@ class TestUSStockPortal(unittest.TestCase):
                 self.assertNotIn("secrets.json", settings_html)
                 self.assertNotIn(".env", settings_html)
 
+    def test_five_tab_navigation_and_subtabs(self) -> None:
+        with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False):
+            client = TestClient(self.app)
+            home_html = client.get("/").text
+            for nav_id in ("nav-home", "nav-review", "nav-desk", "nav-research", "nav-system"):
+                self.assertIn(f'id="{nav_id}"', home_html)
+            self.assertNotIn('id="nav-premarket"', home_html)
+            self.assertNotIn('id="nav-backtest"', home_html)
+            self.assertIn("持仓 Open Heat 阀门摘要", home_html)
+
+            for path, active_nav, active_sub in [
+                ("/daily", "nav-review", "subnav-daily"),
+                ("/premarket", "nav-review", "subnav-premarket"),
+                ("/weekly", "nav-review", "subnav-weekly"),
+                ("/universe", "nav-research", "subnav-universe"),
+                ("/backtest", "nav-research", "subnav-backtest"),
+                ("/health", "nav-system", "subnav-health"),
+                ("/settings", "nav-system", "subnav-settings"),
+            ]:
+                html = client.get(path).text
+                self.assertIn(f'id="{active_nav}" class="active"', html, f"{path} top nav not active")
+                self.assertIn(f'id="{active_sub}" class="tab-link active"', html, f"{path} subnav not active")
+
+            pos_html = client.get("/positions").text
+            self.assertIn('id="nav-desk" class="active"', pos_html)
+            self.assertIn('id="foldAddPos"', pos_html)
+            self.assertIn('id="foldRiskCfg"', pos_html)
+
 
 if __name__ == "__main__":
     unittest.main()

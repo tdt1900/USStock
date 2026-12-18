@@ -70,9 +70,12 @@
   </div>
 </section>
 
-<div class="grid-2">
-  <section class="card">
-    <h2>新增 / 更新单笔持仓</h2>
+<details id="foldAddPos" class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">▶</span> ➕ 新增 / 更新单笔持仓</span>
+    <span class="hint">点击展开录入表单</span>
+  </summary>
+  <div class="fold-body">
     <form method="post" action="/positions/add">
       <div class="form-grid">
         <div class="field"><label>股票代码</label><input class="inp" name="symbol" placeholder="如 NVDA" required></div>
@@ -83,31 +86,41 @@
       <div class="field" style="margin-top:10px;"><label>备注（可选）</label><input class="inp" name="note" placeholder="如 1/2已锁利，余仓保本"></div>
       <div style="margin-top:12px;"><button class="btn" type="submit">保存持仓</button></div>
     </form>
-  </section>
+  </div>
+</details>
 
-  <section class="card">
-    <h2>一键导入 thinkorswim Account Statement CSV</h2>
+<details id="foldImportTos" class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">▶</span> 📥 一键导入 thinkorswim Account Statement CSV</span>
+    <span class="hint">自动同步持仓、净值与止损单</span>
+  </summary>
+  <div class="fold-body">
     <p class="subtitle" style="margin-bottom:12px;">在 ToS 中 <code>Monitor → Account Statement → Export to file</code>，上传后自动合并同步持仓、净值与活跃止损单。</p>
     <form method="post" action="/positions/import-tos" enctype="multipart/form-data">
       <input class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:12px;">
       <button class="btn" type="submit">上传并同步 ToS CSV</button>
     </form>
-  </section>
-</div>
+  </div>
+</details>
 
-<section class="card">
-  <h2>账户风控阀门参数</h2>
-  <form method="post" action="/positions/config">
-    <div class="form-grid">
-      <div class="field"><label>账户净值 ($)</label><input class="inp" name="accountEquity" type="number" step="100" value="{{ cfg.accountEquity or 100000 }}"></div>
-      <div class="field"><label>单笔默认风险 (%)</label><input class="inp" name="defaultRiskPct" type="number" step="0.05" value="{{ cfg.defaultRiskPct or 0.85 }}"></div>
-      <div class="field"><label>最大 Open Heat (%)</label><input class="inp" name="maxOpenHeatPct" type="number" step="0.1" value="{{ cfg.maxOpenHeatPct or 3.0 }}"></div>
-      <div class="field"><label>单股上限 (%)</label><input class="inp" name="maxSinglePosPct" type="number" step="1" value="{{ cfg.maxSinglePosPct or 30.0 }}"></div>
-      <div class="field"><label>减半推保本倍数 (R)</label><input class="inp" name="lockProfitR" type="number" step="0.1" value="{{ cfg.lockProfitR or 2.0 }}"></div>
-      <div><button class="btn" type="submit">保存风控配置</button></div>
-    </div>
-  </form>
-</section>
+<details id="foldRiskCfg" class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">▶</span> ⚙️ 账户风控阀门参数</span>
+    <span class="hint">净值 {{ cfg.accountEquity|money }} · Open Heat 上限 {{ cfg.maxOpenHeatPct or 3.0 }}% · 单笔 {{ cfg.defaultRiskPct or 0.85 }}%</span>
+  </summary>
+  <div class="fold-body">
+    <form method="post" action="/positions/config">
+      <div class="form-grid">
+        <div class="field"><label>账户净值 ($)</label><input class="inp" name="accountEquity" type="number" step="100" value="{{ cfg.accountEquity or 100000 }}"></div>
+        <div class="field"><label>单笔默认风险 (%)</label><input class="inp" name="defaultRiskPct" type="number" step="0.05" value="{{ cfg.defaultRiskPct or 0.85 }}"></div>
+        <div class="field"><label>最大 Open Heat (%)</label><input class="inp" name="maxOpenHeatPct" type="number" step="0.1" value="{{ cfg.maxOpenHeatPct or 3.0 }}"></div>
+        <div class="field"><label>单股上限 (%)</label><input class="inp" name="maxSinglePosPct" type="number" step="1" value="{{ cfg.maxSinglePosPct or 30.0 }}"></div>
+        <div class="field"><label>减半推保本倍数 (R)</label><input class="inp" name="lockProfitR" type="number" step="0.1" value="{{ cfg.lockProfitR or 2.0 }}"></div>
+        <div><button class="btn" type="submit">保存风控配置</button></div>
+      </div>
+    </form>
+  </div>
+</details>
 </div>
 
 <div id="tab-journal" class="tab-pane {% if active_tab == 'journal' %}active{% endif %}">
@@ -167,9 +180,12 @@
   </table></div>
 </section>
 
-<div class="grid-2">
-  <section class="card">
-    <h2>快速记一笔成交批次</h2>
+<details id="foldAddJournal" class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">▶</span> ➕ 快速记一笔成交批次</span>
+    <span class="hint">点击展开或由持仓页「平仓记账」自动填充</span>
+  </summary>
+  <div class="fold-body">
     <form id="journalAddForm" method="post" action="/journal/add">
       <div class="form-grid">
         <div class="field"><label>交易ID (分批共用)</label><input class="inp" name="trade_id" placeholder="T2026-001" required></div>
@@ -185,16 +201,22 @@
       </div>
       <div style="margin-top:12px;"><button class="btn" type="submit">保存成交记录</button></div>
     </form>
-  </section>
-  <section class="card">
-    <h2>批量导入交易日志 CSV</h2>
+  </div>
+</details>
+
+<details id="foldImportJournal" class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">▶</span> 📥 批量导入交易日志 CSV</span>
+    <span class="hint">支持多批次交易流水 CSV</span>
+  </summary>
+  <div class="fold-body">
     <p class="subtitle" style="margin-bottom:12px;">支持导入包含 <code>trade_id, symbol, entry_date, exit_date, shares, entry_price, initial_stop, exit_price</code> 等标准字段的多批次交易流水 CSV。</p>
     <form method="post" action="/journal/import-csv" enctype="multipart/form-data">
       <input class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:12px;">
       <button class="btn" type="submit">上传并导入 CSV</button>
     </form>
-  </section>
-</div>
+  </div>
+</details>
 </div>
 {% endblock %}
 
@@ -222,6 +244,8 @@ function prefillJournalBtn(btn) {
 
 function prefillJournal(sym, shares, entry, stop) {
   switchDeskTab('journal');
+  var fold = document.getElementById('foldAddJournal');
+  if (fold) fold.open = true;
   var f = document.getElementById('journalAddForm');
   if (!f) return;
   var d = new Date();
