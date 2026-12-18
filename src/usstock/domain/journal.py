@@ -15,22 +15,57 @@ from usstock.core.io import JOURNAL_DIR, atomic_write_json, file_lock, read_json
 JOURNAL_PATH = JOURNAL_DIR / "trades.json"
 
 
+_REQUIRED_CSV_COLS = ("trade_id", "symbol", "entry_date", "exit_date", "shares", "entry_price", "exit_price")
+
+
+def _fmt_shares(val: float) -> int | float:
+    return int(round(val)) if abs(val - round(val)) < 1e-4 else round(val, 4)
+
+
+def _lot_dedup_key(lot: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        str(lot.get("trade_id", "")).strip(),
+        str(lot.get("symbol", "")).strip().upper(),
+        str(lot.get("entry_date", "")).strip()[:10],
+        str(lot.get("exit_date", "")).strip()[:10],
+        round(float(lot.get("shares", 0) or 0), 4),
+        round(float(lot.get("entry_price", 0) or 0), 4),
+        round(float(lot.get("exit_price", 0) or 0), 4),
+    )
+
+
 def aggregate_lots_by_trade(df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate multiple partial-exit rows sharing the same trade_id into weighted swing trade records."""
     if df.empty:
         return pd.DataFrame()
     d = df.copy()
-    d["entry_date"] = pd.to_datetime(d["entry_date"])
-    d["exit_date"] = pd.to_datetime(d["exit_date"])
-    sign = np.where(d["direction"].astype(str).str.upper() == "SHORT", -1.0, 1.0)
-    init_stop = d["initial_stop"] if "initial_stop" in d.columns else d["stop_price"]
+    d["entry_date"] = pd.to_datetime(d["entry_date"], errors="coerce")
+    d["exit_date"] = pd.to_datetime(d["exit_date"], errors="coerce")
+    for col in ("shares", "entry_price", "exit_price"):
+        d[col] = pd.to_numeric(d[col], errors="coerce")
+    d = d.dropna(subset=["trade_id", "symbol", "entry_date", "exit_date", "shares", "entry_price", "exit_price"])
+    if d.empty:
+        return pd.DataFrame()
+
+    direction_ser = d["direction"] if "direction" in d.columns else pd.Series("LONG", index=d.index)
+    sign = np.where(direction_ser.fillna("LONG").astype(str).str.upper() == "SHORT", -1.0, 1.0)
+    raw_stop = d["initial_stop"] if "initial_stop" in d.columns else (d["stop_price"] if "stop_price" in d.columns else d["entry_price"])
+    init_stop = pd.to_numeric(raw_stop, errors="coerce").fillna(d["entry_price"])
     risk_ps = (d["entry_price"] - init_stop).abs().replace(0, np.nan)
-    fees = d["fees"] if "fees" in d.columns else 0.0
+    fees = pd.to_numeric(d["fees"], errors="coerce").fillna(0.0) if "fees" in d.columns else 0.0
 
     d["lot_pnl"] = sign * (d["exit_price"] - d["entry_price"]) * d["shares"] - fees
-    d["lot_r"] = sign * (d["exit_price"] - d["entry_price"]) / risk_ps
-    d["lot_mfe_r"] = (sign * (d["mfe_price"] - d["entry_price"]) / risk_ps) if "mfe_price" in d.columns else d["lot_r"]
-    d["lot_mae_r"] = (sign * (d["mae_price"] - d["entry_price"]) / risk_ps) if "mae_price" in d.columns else 0.0
+    d["lot_r"] = (sign * (d["exit_price"] - d["entry_price"]) / risk_ps).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    if "mfe_price" in d.columns:
+        mfe_p = pd.to_numeric(d["mfe_price"], errors="coerce")
+        d["lot_mfe_r"] = (sign * (mfe_p - d["entry_price"]) / risk_ps).replace([np.inf, -np.inf], np.nan).fillna(d["lot_r"])
+    else:
+        d["lot_mfe_r"] = d["lot_r"]
+    if "mae_price" in d.columns:
+        mae_p = pd.to_numeric(d["mae_price"], errors="coerce")
+        d["lot_mae_r"] = (sign * (mae_p - d["entry_price"]) / risk_ps).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    else:
+        d["lot_mae_r"] = 0.0
 
     trades: list[dict[str, Any]] = []
     for tid, grp in d.groupby("trade_id", sort=False):
@@ -46,15 +81,15 @@ def aggregate_lots_by_trade(df: pd.DataFrame) -> pd.DataFrame:
             {
                 "trade_id": str(tid),
                 "symbol": str(first["symbol"]).upper(),
-                "sector": str(first.get("sector", "未分类")),
-                "setup_type": str(first.get("setup_type", "未分类")),
-                "market_regime": str(first.get("market_regime", "UNKNOWN")),
+                "sector": str(first.get("sector") or "未分类"),
+                "setup_type": str(first.get("setup_type") or "未分类"),
+                "market_regime": str(first.get("market_regime") or "UNKNOWN"),
                 "lots": len(grp),
-                "shares": int(round(tot_shares)),
+                "shares": _fmt_shares(tot_shares),
                 "entry_date": grp["entry_date"].min().strftime("%Y-%m-%d"),
                 "exit_date": grp["exit_date"].max().strftime("%Y-%m-%d"),
                 "hold_days": hold_days,
-                "account_equity": float(first.get("account_equity", 100000.0)),
+                "account_equity": float(first.get("account_equity") or 100000.0),
                 "pnl": round(float(grp["lot_pnl"].sum()), 2),
                 "r_mult": round(weighted_r, 2),
                 "mfe_r": round(float(grp["lot_mfe_r"].max()), 2),
@@ -62,6 +97,8 @@ def aggregate_lots_by_trade(df: pd.DataFrame) -> pd.DataFrame:
                 "free_roll": free_roll,
             }
         )
+    if not trades:
+        return pd.DataFrame()
     return pd.DataFrame(trades).sort_values("exit_date").reset_index(drop=True)
 
 
@@ -86,15 +123,59 @@ def save_journal_lots(lots: list[dict[str, Any]], path: Path | None = None) -> P
         return atomic_write_json(target, payload)
 
 
+def append_journal_lot(lot: dict[str, Any], *, path: Path | None = None) -> Path:
+    target = path or JOURNAL_PATH
+    with file_lock(target.with_suffix(".lock")):
+        lots = load_journal_lots(target)
+        lots.append(lot)
+        payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": lots}
+        return atomic_write_json(target, payload)
+
+
+def delete_journal_trade(trade_id: str, *, path: Path | None = None) -> int:
+    target = path or JOURNAL_PATH
+    tid = trade_id.strip()
+    with file_lock(target.with_suffix(".lock")):
+        lots = load_journal_lots(target)
+        kept = [lot for lot in lots if str(lot.get("trade_id", "")).strip() != tid]
+        removed = len(lots) - len(kept)
+        if removed:
+            payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": kept}
+            atomic_write_json(target, payload)
+        return removed
+
+
 def import_journal_csv_text(raw_text: str, *, path: Path | None = None) -> int:
     df = pd.read_csv(io.StringIO(raw_text))
     if df.empty:
         return 0
-    lots = load_journal_lots(path)
-    for row in df.to_dict(orient="records"):
-        lots.append({k: (None if pd.isna(v) else v) for k, v in row.items()})
-    save_journal_lots(lots, path)
-    return len(df)
+    df.columns = [str(c).strip() for c in df.columns]
+    missing = [c for c in _REQUIRED_CSV_COLS if c not in df.columns]
+    if missing:
+        raise ValueError(f"CSV 缺少必需列: {', '.join(missing)}")
+    if "initial_stop" not in df.columns and "stop_price" not in df.columns:
+        raise ValueError("CSV 缺少必需列: initial_stop（或 stop_price）")
+    if aggregate_lots_by_trade(df).empty:
+        raise ValueError("CSV 未包含有效成交记录（请检查日期、股数与价格格式）")
+
+    target = path or JOURNAL_PATH
+    with file_lock(target.with_suffix(".lock")):
+        lots = load_journal_lots(target)
+        seen = {_lot_dedup_key(lot) for lot in lots}
+        added = 0
+        for row in df.to_dict(orient="records"):
+            clean = {k: (None if pd.isna(v) else v) for k, v in row.items()}
+            clean.setdefault("direction", "LONG")
+            key = _lot_dedup_key(clean)
+            if key in seen:
+                continue
+            seen.add(key)
+            lots.append(clean)
+            added += 1
+        if added:
+            payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": lots}
+            atomic_write_json(target, payload)
+        return added
 
 
 def summarize_journal(lots: list[dict[str, Any]]) -> dict[str, Any]:

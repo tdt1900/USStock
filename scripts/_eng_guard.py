@@ -59,14 +59,14 @@ def check_all_guards() -> list[str]:
             errors.append(f"{rel}: hardcoded CSS root block outside ui_tokens.py")
         tree = ast.parse(text, filename=str(pf))
         for node in ast.walk(tree):
-            mod = None
+            mods: list[str] = []
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    mod = alias.name.split(".")[0]
+                mods = [alias.name.split(".")[0] for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                mod = node.module.split(".")[0]
-            if mod and mod not in STDLIB and mod.lower() not in deps:
-                errors.append(f"{rel}: undeclared third-party import '{mod}'")
+                mods = [node.module.split(".")[0]]
+            for mod in mods:
+                if mod and mod not in STDLIB and mod.lower() not in deps:
+                    errors.append(f"{rel}: undeclared third-party import '{mod}'")
 
     # 3. Templates: no external CDN URLs, no hardcoded :root
     for tf in (REPO_ROOT / ".agents" / "templates").rglob("*.html"):

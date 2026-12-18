@@ -185,8 +185,9 @@ def parse_tos_statement_text(raw_text: str) -> dict[str, Any]:
                 sym = rec.get("Symbol", "").upper().strip()
                 qty = _parse_money(rec.get("Qty", ""))
                 tp = _parse_money(rec.get("Trade Price", "")) or _parse_money(rec.get("Mark", ""))
-                if sym and sym.isalpha() and qty and qty > 0 and tp and tp > 0:
-                    equities.append({"symbol": sym, "shares": int(round(qty)), "entryPrice": round(tp, 2)})
+                if sym and re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,11}", sym) and qty and qty > 0 and tp and tp > 0:
+                    shares_val = int(round(qty)) if abs(qty - round(qty)) < 1e-4 else round(qty, 4)
+                    equities.append({"symbol": sym, "shares": shares_val, "entryPrice": round(tp, 2)})
         elif section == "Working Orders":
             if not headers:
                 headers = row_clean if ("Symbol" in row_clean and "Side" in row_clean) else []

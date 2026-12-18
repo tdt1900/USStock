@@ -8,10 +8,33 @@ from zoneinfo import ZoneInfo
 NY_TZ = ZoneInfo("America/New_York")
 
 
+def _easter_sunday(year: int) -> date:
+    """Anonymous Gregorian algorithm for Easter Sunday."""
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    el = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * el) // 451
+    month, day = divmod(h + el - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
 def is_us_market_holiday(d: date) -> bool:
-    """Lightweight check for major NYSE holidays (New Year, Juneteenth, July 4, Labor, Thanksgiving, Christmas)."""
+    """Check all standard NYSE full-day holidays (including MLK, Presidents, Good Friday, Memorial)."""
     m, day, wd = d.month, d.day, d.weekday()
-    if (m == 1 and day == 1) or (m == 1 and day == 2 and wd == 0):
+    if (m == 1 and day == 1) or (m == 1 and day == 2 and wd == 0) or (m == 12 and day == 31 and wd == 4):
+        return True
+    if m == 1 and wd == 0 and 15 <= day <= 21:  # Martin Luther King Jr. Day
+        return True
+    if m == 2 and wd == 0 and 15 <= day <= 21:  # Washington's Birthday / Presidents' Day
+        return True
+    if d == _easter_sunday(d.year) - timedelta(days=2):  # Good Friday
+        return True
+    if m == 5 and wd == 0 and 25 <= day <= 31:  # Memorial Day
         return True
     if (m == 6 and day == 19) or (m == 6 and day == 18 and wd == 4) or (m == 6 and day == 20 and wd == 0):
         return True

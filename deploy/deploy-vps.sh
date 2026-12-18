@@ -88,7 +88,13 @@ RSYNC_ARGS=(
   --exclude=data/secrets.json
   --exclude=data/usstock.db*
   --exclude=data/.job_runner.lock
+  --exclude=data/*.lock
+  --exclude=data/**/*.lock
   --exclude=data/journal/trades.json
+  --exclude=data/premarket/
+  --exclude=data/weekly/
+  --exclude=data/backtest/
+  --exclude=data/active_top100.json
   --exclude=reports/
 )
 if [ "$SYNC_DATA" -eq 0 ]; then

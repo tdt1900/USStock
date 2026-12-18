@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,10 +38,24 @@ def save_positions_config(cfg: dict[str, Any], path: Path | None = None) -> Path
         return atomic_write_json(target, cfg)
 
 
+def mutate_positions_config(mutator: Callable[[dict[str, Any]], Any], path: Path | None = None) -> Any:
+    """Atomically load, mutate, and save positions.json under an exclusive file lock."""
+    target = path or POSITIONS_PATH
+    with file_lock(target.with_suffix(".lock")):
+        cfg = read_json(target, default=None) or default_positions_config()
+        res = mutator(cfg)
+        atomic_write_json(target, cfg)
+        return res
+
+
+def _fmt_qty(shares: float) -> str:
+    return str(int(round(shares))) if abs(shares - round(shares)) < 1e-4 else f"{round(shares, 4):g}"
+
+
 def _decide_action(
     *,
     sym: str,
-    shares: int,
+    shares: float,
     entry: float,
     stop: float,
     close: float,
@@ -59,18 +74,19 @@ def _decide_action(
     days_to_earn: int | None,
     low3: float,
 ) -> tuple[str, str, str, str]:
-    sell_half = max(1, shares // 2)
-    rem_shares = max(0, shares - sell_half)
+    sell_half = max(1, int(shares) // 2) if shares >= 2 else round(shares / 2.0, 4)
+    rem_shares = max(0.0, round(shares - sell_half, 4))
+    q_all, q_half, q_rem = _fmt_qty(shares), _fmt_qty(sell_half), _fmt_qty(rem_shares)
 
     if close <= stop or (not is_risk_free and close < ema20 * 0.985 and rvol >= 1.8 and pct1d <= -2.0):
         return (
             "SELL_STOP_BROKEN",
             "🔴 破位/触及止损·立即卖出",
-            f"SELL -{shares} {sym} MKT",
+            f"SELL -{q_all} {sym} MKT",
             f"收盘 ${close:.2f} 跌破风控线 (${stop:.2f}) 或放量破 20EMA，无条件执行止损保护本金。",
         )
     if days_to_earn is not None and 0 <= days_to_earn <= 5 and unrealized_pct < 8.0:
-        exit_qty = shares if not is_risk_free else sell_half
+        exit_qty = q_all if not is_risk_free else q_half
         return (
             "EARNINGS_PROTECT",
             "🟠 临近财报垫子不足·减仓避雷",
@@ -79,9 +95,9 @@ def _decide_action(
         )
     if (not is_risk_free) and unrealized_r >= lock_r:
         cmd = (
-            f"SELL -{sell_half} {sym} @{close:.2f} LMT DAY  |  改止损: SELL -{rem_shares} {sym} @{entry:.2f} STP GTC"
+            f"SELL -{q_half} {sym} @{close:.2f} LMT DAY  |  改止损: SELL -{q_rem} {sym} @{entry:.2f} STP GTC"
             if rem_shares > 0
-            else f"SELL -{shares} {sym} @{close:.2f} LMT DAY"
+            else f"SELL -{q_all} {sym} @{close:.2f} LMT DAY"
         )
         return (
             "LOCK_AND_FREE_ROLL",
@@ -94,14 +110,14 @@ def _decide_action(
         return (
             "TIME_STOP_WARN",
             "🟡 持仓滞涨·收紧止损/择机换强",
-            f"SELL -{shares} {sym} @{tight_stop:.2f} STP GTC",
+            f"SELL -{q_all} {sym} @{tight_stop:.2f} STP GTC",
             f"有风险状态已持仓 {days_held} 个交易日仍未脱离成本区 ({unrealized_r:+.2f}R)，宜收紧止损至 ${tight_stop:.2f}。",
         )
     if is_risk_free and close < ema21 * 0.992 and pct1d < -0.8:
         return (
             "TRAIL_EXIT",
             "🟠 无风险底仓破21EMA·止盈结账",
-            f"SELL -{shares} {sym} @{close:.2f} LMT DAY",
+            f"SELL -{q_all} {sym} @{close:.2f} LMT DAY",
             f"无风险底仓收盘 (${close:.2f}) 有效跌破 21EMA (${ema21:.2f})，按均线冲浪纪律止盈落袋。",
         )
     if is_risk_free:
@@ -109,13 +125,13 @@ def _decide_action(
         return (
             "HOLD_RISK_FREE",
             "🟢 无风险底仓·安心继续持仓",
-            f"SELL -{shares} {sym} @{trail_ref:.2f} STP GTC",
+            f"SELL -{q_all} {sym} @{trail_ref:.2f} STP GTC",
             f"本金风险已归零 (止损 ${stop:.2f} ≥ 成本 ${entry:.2f})，站稳 21EMA (${ema21:.2f})，继续让利润奔跑。",
         )
     return (
         "HOLD_AT_RISK",
         "🔵 有风险观察·严守止损等推保本",
-        f"SELL -{shares} {sym} @{stop:.2f} STP GTC",
+        f"SELL -{q_all} {sym} @{stop:.2f} STP GTC",
         f"当前浮盈 {unrealized_r:+.2f}R，距离 +{lock_r:.1f}R 解锁无风险目标价 ${lock_target:.2f} 差 {(lock_target / close - 1) * 100:+.1f}%。",
     )
 
@@ -147,9 +163,10 @@ def evaluate_portfolio(
 
     for item in pos_cfg.get("positions", []):
         sym = str(item["symbol"]).upper().strip()
-        shares = int(float(item["shares"]))
-        if shares <= 0:
+        raw_shares = float(item["shares"])
+        if raw_shares <= 0:
             continue
+        shares: int | float = int(round(raw_shares)) if abs(raw_shares - round(raw_shares)) < 1e-4 else round(raw_shares, 4)
         entry = float(item["entryPrice"])
         stop = float(item["stopPrice"])
         init_stop = float(item.get("initialStop") or (stop if stop < entry else round(entry * 0.965, 2)))

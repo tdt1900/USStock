@@ -6,6 +6,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -102,13 +103,12 @@ def atomic_write_guarded_json(
     return True, new_issues
 
 
+_DATE_STEM_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
 def list_json_dates(directory: Path) -> list[str]:
-    """Return sorted descending YYYY-MM-DD stems from a JSON directory."""
+    """Return sorted descending YYYY-MM-DD stems from a JSON directory (excludes .degraded.json)."""
     if not directory.exists():
         return []
-    dates: list[str] = []
-    for p in directory.glob("*.json"):
-        stem = p.stem[:10]
-        if len(stem) == 10 and stem[4] == "-" and stem[7] == "-":
-            dates.append(stem)
+    dates = [p.stem for p in directory.glob("*.json") if _DATE_STEM_RE.fullmatch(p.stem)]
     return sorted(set(dates), reverse=True)

@@ -109,6 +109,36 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.json()["symbol"], "SPOT")
 
+    def test_journal_crud_and_settings_copy_clean(self) -> None:
+        csv_text = (
+            "trade_id,symbol,entry_date,exit_date,shares,entry_price,initial_stop,exit_price\n"
+            "T-99,PLTR,2026-12-01,2026-12-08,20,60,56,68\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            jp = Path(td) / "trades.json"
+            with (
+                mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+                mock.patch("usstock.domain.journal.JOURNAL_PATH", jp),
+            ):
+                client = TestClient(self.app)
+                r_imp = client.post(
+                    "/journal/import-csv",
+                    files={"file": ("j.csv", csv_text.encode("utf-8"), "text/csv")},
+                    follow_redirects=False,
+                )
+                self.assertEqual(r_imp.status_code, 303)
+                page = client.get("/positions?tab=journal")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("T-99", page.text)
+                r_del = client.post("/journal/delete", data={"trade_id": "T-99"}, follow_redirects=False)
+                self.assertEqual(r_del.status_code, 303)
+                self.assertNotIn("T-99", client.get("/positions?tab=journal").text)
+
+                settings_html = client.get("/settings").text
+                self.assertNotIn("<code>USSTOCK_WEBHOOK_URL</code>", settings_html)
+                self.assertNotIn("secrets.json", settings_html)
+                self.assertNotIn(".env", settings_html)
+
 
 if __name__ == "__main__":
     unittest.main()

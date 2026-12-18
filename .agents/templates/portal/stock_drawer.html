@@ -15,6 +15,8 @@
 <script>
 (function(){
   var currentSym = '';
+  var reqSeq = 0;
+  var cachedMeta = {};
   function closeStockDrawer() {
     document.getElementById('drawerMask').classList.remove('open');
     document.getElementById('stockDrawer').classList.remove('open');
@@ -73,21 +75,34 @@
 
   function fetchDeepDive(sym, params) {
     currentSym = sym;
+    var seq = ++reqSeq;
+    var isFast = params && params.fast === '1';
     document.getElementById('drawerMask').classList.add('open');
     document.getElementById('stockDrawer').classList.add('open');
-    document.getElementById('drTitle').textContent = sym + ' · 加载中...';
-    document.getElementById('drBody').innerHTML = '<div class="empty-box">正在拉取 ' + esc(sym) + ' 日线、65m 结构与财报倒计时...</div>';
+    if (!isFast) {
+      document.getElementById('drTitle').textContent = sym + ' · 加载中...';
+      document.getElementById('drBody').innerHTML = '<div class="empty-box">正在拉取 ' + esc(sym) + ' 日线、65m 结构与财报倒计时...</div>';
+    }
     var qs = new URLSearchParams(Object.assign({symbol: sym}, params || {}));
     fetch('/api/deep-dive?' + qs.toString())
       .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
       .then(function(res){
+        if (seq !== reqSeq) return;
         if (!res.ok) {
           document.getElementById('drBody').innerHTML = '<div class="avoid-card">诊断失败：' + esc(res.j.error || '未知错误') + '</div>';
           return;
         }
-        renderDrawer(res.j);
+        var d = res.j;
+        if (isFast && cachedMeta[sym]) {
+          d.intraday65m = cachedMeta[sym].intraday65m;
+          d.nextEarnings = cachedMeta[sym].nextEarnings;
+        } else if (!isFast) {
+          cachedMeta[sym] = {intraday65m: d.intraday65m, nextEarnings: d.nextEarnings};
+        }
+        renderDrawer(d);
       })
       .catch(function(err){
+        if (seq !== reqSeq) return;
         document.getElementById('drBody').innerHTML = '<div class="avoid-card">网络异常：' + esc(err) + '</div>';
       });
   }

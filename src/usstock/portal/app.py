@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import urllib.parse
 from datetime import datetime
 from typing import Any
@@ -11,8 +12,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from usstock.core.secrets_store import EDITABLE_SECRET_KEYS, update_secrets
-from usstock.domain.journal import import_journal_csv_text, load_journal_lots, save_journal_lots
-from usstock.domain.positions import load_positions_config, save_positions_config
+from usstock.domain.journal import append_journal_lot, delete_journal_trade, import_journal_csv_text
+from usstock.domain.positions import mutate_positions_config
 from usstock.domain.tos import merge_tos_into_positions, parse_tos_statement_text
 from usstock.portal import auth, routes_api, views
 
@@ -100,20 +101,29 @@ def _register_page_routes(app: FastAPI) -> None:
         return HTMLResponse(views.render_page("portal/settings.html", views.build_settings_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
 
 
-def _register_form_routes(app: FastAPI) -> None:
+def _all_finite(*vals: float) -> bool:
+    return all(math.isfinite(v) for v in vals)
+
+
+def _register_position_form_routes(app: FastAPI) -> None:
     @app.post("/positions/config")
     def positions_update_config(
         accountEquity: float = Form(...), defaultRiskPct: float = Form(...),
         maxOpenHeatPct: float = Form(...), maxSinglePosPct: float = Form(...), lockProfitR: float = Form(...),
     ) -> Response:
-        cfg = load_positions_config()
-        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
-        cfg["accountEquity"] = round(max(100.0, accountEquity), 2)
-        cfg["defaultRiskPct"] = round(max(0.1, min(5.0, defaultRiskPct)), 2)
-        cfg["maxOpenHeatPct"] = round(max(0.5, min(15.0, maxOpenHeatPct)), 2)
-        cfg["maxSinglePosPct"] = round(max(5.0, min(100.0, maxSinglePosPct)), 2)
-        cfg["lockProfitR"] = round(max(1.0, min(5.0, lockProfitR)), 2)
-        save_positions_config(cfg)
+        if not _all_finite(accountEquity, defaultRiskPct, maxOpenHeatPct, maxSinglePosPct, lockProfitR):
+            return RedirectResponse(f"/positions?flash={urllib.parse.quote('风控参数无效')}", status_code=303)
+
+        def _mutate(cfg: dict[str, Any]) -> None:
+            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+            cfg["accountEquity"] = round(max(100.0, accountEquity), 2)
+            cfg["defaultRiskPct"] = round(max(0.1, min(5.0, defaultRiskPct)), 2)
+            cfg["maxOpenHeatPct"] = round(max(0.5, min(15.0, maxOpenHeatPct)), 2)
+            cfg["maxSinglePosPct"] = round(max(5.0, min(100.0, maxSinglePosPct)), 2)
+            cfg["lockProfitR"] = round(max(1.0, min(5.0, lockProfitR)), 2)
+
+        mutate_positions_config(_mutate)
+        routes_api.invalidate_eval_cache()
         return RedirectResponse(f"/positions?flash={urllib.parse.quote('风控参数已保存')}", status_code=303)
 
     @app.post("/positions/add")
@@ -122,28 +132,34 @@ def _register_form_routes(app: FastAPI) -> None:
         stopPrice: float = Form(...), note: str = Form(default=""),
     ) -> Response:
         sym = symbol.strip().upper()
-        if not sym or shares <= 0 or entryPrice <= 0:
-            return RedirectResponse(f"/positions?flash={urllib.parse.quote('参数无效')}", status_code=303)
-        cfg = load_positions_config()
-        positions = list(cfg.get("positions") or [])
-        for p in positions:
-            if str(p.get("symbol", "")).upper() == sym:
-                p.update({"shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
-                break
-        else:
-            positions.append({"symbol": sym, "shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
-        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
-        cfg["positions"] = positions
-        save_positions_config(cfg)
+        if not sym or not _all_finite(shares, entryPrice, stopPrice) or shares <= 0 or entryPrice <= 0 or stopPrice <= 0:
+            return RedirectResponse(f"/positions?flash={urllib.parse.quote('参数无效：股数、成本与止损必须大于 0')}", status_code=303)
+
+        def _mutate(cfg: dict[str, Any]) -> None:
+            positions = list(cfg.get("positions") or [])
+            for p in positions:
+                if str(p.get("symbol", "")).upper() == sym:
+                    p.update({"shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
+                    break
+            else:
+                positions.append({"symbol": sym, "shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
+            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+            cfg["positions"] = positions
+
+        mutate_positions_config(_mutate)
+        routes_api.invalidate_eval_cache()
         return RedirectResponse(f"/positions?flash={urllib.parse.quote(f'已保存持仓 {sym}')}", status_code=303)
 
     @app.post("/positions/delete")
     def positions_delete(symbol: str = Form(...)) -> Response:
         sym = symbol.strip().upper()
-        cfg = load_positions_config()
-        cfg["positions"] = [p for p in (cfg.get("positions") or []) if str(p.get("symbol", "")).upper() != sym]
-        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
-        save_positions_config(cfg)
+
+        def _mutate(cfg: dict[str, Any]) -> None:
+            cfg["positions"] = [p for p in (cfg.get("positions") or []) if str(p.get("symbol", "")).upper() != sym]
+            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+
+        mutate_positions_config(_mutate)
+        routes_api.invalidate_eval_cache()
         return RedirectResponse(f"/positions?flash={urllib.parse.quote(f'已移除持仓 {sym}')}", status_code=303)
 
     @app.post("/positions/import-tos")
@@ -151,21 +167,30 @@ def _register_form_routes(app: FastAPI) -> None:
         text = (await file.read()).decode("utf-8-sig", errors="replace")
         try:
             parsed = parse_tos_statement_text(text)
-            merged, warnings = merge_tos_into_positions(load_positions_config(), parsed)
-            save_positions_config(merged)
-            msg = f"已从 ToS CSV 同步 {len(merged.get('positions', []))} 只持仓"
+
+            def _mutate(cfg: dict[str, Any]) -> tuple[int, list[str]]:
+                merged, warnings = merge_tos_into_positions(cfg, parsed)
+                cfg.clear()
+                cfg.update(merged)
+                return len(merged.get("positions", [])), warnings
+
+            count, warnings = mutate_positions_config(_mutate)
+            routes_api.invalidate_eval_cache()
+            msg = f"已从 ToS CSV 同步 {count} 只持仓"
             if warnings:
                 msg += f"（{len(warnings)} 条止损提示）"
         except Exception as exc:
             msg = f"导入失败：{exc}"
         return RedirectResponse(f"/positions?flash={urllib.parse.quote(msg)}", status_code=303)
 
+
+def _register_journal_and_settings_routes(app: FastAPI) -> None:
     @app.post("/journal/import-csv")
     async def journal_import_csv(file: UploadFile = File(...)) -> Response:
         text = (await file.read()).decode("utf-8-sig", errors="replace")
         try:
             cnt = import_journal_csv_text(text)
-            msg = f"已导入 {cnt} 条成交批次记录"
+            msg = f"已导入 {cnt} 条成交批次记录" if cnt > 0 else "未发现新增成交记录（重复项已自动跳过）"
         except Exception as exc:
             msg = f"导入失败：{exc}"
         return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(msg)}", status_code=303)
@@ -176,24 +201,39 @@ def _register_form_routes(app: FastAPI) -> None:
         shares: float = Form(...), entry_price: float = Form(...), initial_stop: float = Form(...), exit_price: float = Form(...),
         setup_type: str = Form(default="WedgePop"), market_regime: str = Form(default="GREEN"),
     ) -> Response:
-        lots = load_journal_lots()
-        lots.append(
+        tid, sym = trade_id.strip(), symbol.strip().upper()
+        if (
+            not tid
+            or not sym
+            or not _all_finite(shares, entry_price, initial_stop, exit_price)
+            or shares <= 0
+            or entry_price <= 0
+            or initial_stop <= 0
+            or exit_price <= 0
+        ):
+            return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote('记账参数无效：股数与价格必须大于 0')}", status_code=303)
+        append_journal_lot(
             {
-                "trade_id": trade_id.strip(), "symbol": symbol.strip().upper(), "direction": "LONG",
+                "trade_id": tid, "symbol": sym, "direction": "LONG",
                 "entry_date": entry_date, "exit_date": exit_date, "shares": shares,
                 "entry_price": entry_price, "initial_stop": initial_stop, "exit_price": exit_price,
-                "setup_type": setup_type, "market_regime": market_regime, "fees": 0.0,
+                "setup_type": setup_type.strip() or "WedgePop", "market_regime": market_regime, "fees": 0.0,
             }
         )
-        save_journal_lots(lots)
-        return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(f'已记账 {symbol.strip().upper()}')}", status_code=303)
+        return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(f'已记账 {sym}')}", status_code=303)
+
+    @app.post("/journal/delete")
+    def journal_delete(trade_id: str = Form(...)) -> Response:
+        removed = delete_journal_trade(trade_id)
+        msg = f"已删除交易 {trade_id.strip()}（{removed} 条批次）" if removed else "未找到对应交易记录"
+        return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(msg)}", status_code=303)
 
     @app.post("/settings/save")
     async def settings_save(request: Request) -> Response:
         form = await request.form()
         updates = {k: str(form.get(k, "")) for k in EDITABLE_SECRET_KEYS if k in form}
         update_secrets(updates)
-        return RedirectResponse(f"/settings?flash={urllib.parse.quote('设置已安全写入 data/secrets.json (0600)')}", status_code=303)
+        return RedirectResponse(f"/settings?flash={urllib.parse.quote('设置已安全保存')}", status_code=303)
 
 
 def create_app() -> FastAPI:
@@ -220,6 +260,7 @@ def create_app() -> FastAPI:
 
     _register_auth_routes(app)
     _register_page_routes(app)
-    _register_form_routes(app)
+    _register_position_form_routes(app)
+    _register_journal_and_settings_routes(app)
     app.include_router(routes_api.router)
     return app

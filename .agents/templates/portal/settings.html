@@ -23,7 +23,7 @@
         <tbody>
           {% for r in rows %}
           <tr>
-            <td><b>{{ r.label }}</b><div class="sub-line"><code>{{ r.key }}</code></div></td>
+            <td><b>{{ r.label }}</b></td>
             <td>{% if r.configured %}<span class="badge badge-green">已配置</span> <code class="tos-code">{{ r.masked }}</code>{% else %}<span class="badge badge-gray">未配置</span>{% endif %}</td>
             <td class="muted">{{ r.source }}</td>
             <td>
@@ -52,6 +52,9 @@ function testWebhook() {
     .then(function(r){ return r.json().then(function(j){ return {ok: r.ok && j.ok}; }); })
     .then(function(res){
       window.usstockToast(res.ok ? '飞书测试消息已发送 ✅' : '发送失败：请先配置并保存飞书 Webhook URL');
+    })
+    .catch(function(){
+      window.usstockToast('网络异常，飞书测试消息发送失败');
     })
     .finally(function(){ btn.disabled = false; });
 }

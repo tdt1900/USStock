@@ -26,6 +26,13 @@ _EVAL_LOCK = threading.Lock()
 _SCAN_LOCK = threading.Lock()
 
 
+def invalidate_eval_cache() -> None:
+    """Clear cached live portfolio evaluation after any position or risk-config mutation."""
+    with _EVAL_LOCK:
+        _EVAL_CACHE["ts"] = 0.0
+        _EVAL_CACHE["data"] = None
+
+
 @router.get("/api/daily")
 def api_daily(date: str | None = Query(default=None)) -> JSONResponse:
     doc, dates = views.load_daily_doc(date)
@@ -54,7 +61,9 @@ def api_positions_evaluate(force: bool = Query(default=False)) -> JSONResponse:
         spy_df = ohlcv.get("SPY")
         if spy_df is None or spy_df.empty:
             return JSONResponse({"error": "SPY benchmark unavailable"}, status_code=503)
-        report = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status="YELLOW")
+        latest_doc, _ = views.load_daily_doc()
+        regime_status = str(((latest_doc or {}).get("regime") or {}).get("status") or "YELLOW")
+        report = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status=regime_status)
         with _EVAL_LOCK:
             _EVAL_CACHE["ts"] = time.monotonic()
             _EVAL_CACHE["data"] = report

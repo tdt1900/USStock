@@ -54,7 +54,7 @@
           <td class="wrap pos-live-cell"><span class="muted">点击右上角按钮拉取最新裁决</span></td>
           <td>
             <div class="btn-row" style="margin-top:0;">
-              <button class="btn btn-alt" type="button" style="padding:3px 9px;font-size:11.5px;" onclick="prefillJournal('{{ p.symbol }}', {{ p.shares }}, {{ p.entryPrice }}, {{ p.stopPrice }})">平仓记账</button>
+              <button class="btn btn-alt" type="button" style="padding:3px 9px;font-size:11.5px;" data-sym="{{ p.symbol }}" data-shares="{{ p.shares }}" data-entry="{{ p.entryPrice }}" data-stop="{{ p.stopPrice }}" onclick="prefillJournalBtn(this)">平仓记账</button>
               <form method="post" action="/positions/delete" style="display:inline;">
                 <input type="hidden" name="symbol" value="{{ p.symbol }}">
                 <button class="btn btn-danger" type="submit" style="padding:3px 9px;font-size:11.5px;">移除</button>
@@ -141,7 +141,7 @@
 <section class="card">
   <h2>合并波段成交明细<span class="hint">自动合并同一交易ID的多批次分批止盈</span></h2>
   <div class="tbl-wrap"><table>
-    <thead><tr><th>交易ID</th><th>代码</th><th>形态 / 大盘</th><th>入场 → 离场</th><th>批次 / 股数</th><th>净盈亏</th><th>实现 R</th><th>Free-Roll</th></tr></thead>
+    <thead><tr><th>交易ID</th><th>代码</th><th>形态 / 大盘</th><th>入场 → 离场</th><th>批次 / 股数</th><th>净盈亏</th><th>实现 R</th><th>Free-Roll</th><th>操作</th></tr></thead>
     <tbody>
       {% for t in journal.trades if journal %}
       <tr>
@@ -153,9 +153,15 @@
         <td class="{{ 'pos' if t.pnl >= 0 else 'neg' }}">{{ t.pnl|money }}</td>
         <td>{{ t.r_mult|rval }}</td>
         <td>{% if t.free_roll %}<span class="badge badge-green">🟢 已推保本</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>
+          <form method="post" action="/journal/delete" style="display:inline;">
+            <input type="hidden" name="trade_id" value="{{ t.trade_id }}">
+            <button class="btn btn-danger" type="submit" style="padding:2px 8px;font-size:11px;">删除</button>
+          </form>
+        </td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="muted">暂无实盘记账记录，可在下方快速记一笔或导入交易日志 CSV。</td></tr>
+      <tr><td colspan="9" class="muted">暂无实盘记账记录，可在下方快速记一笔或导入交易日志 CSV。</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
@@ -170,7 +176,7 @@
         <div class="field"><label>代码</label><input class="inp" name="symbol" placeholder="NVDA" required></div>
         <div class="field"><label>入场日</label><input class="inp" name="entry_date" type="date" required></div>
         <div class="field"><label>离场日</label><input class="inp" name="exit_date" type="date" required></div>
-        <div class="field"><label>股数</label><input class="inp" name="shares" type="number" step="1" required></div>
+        <div class="field"><label>股数</label><input class="inp" name="shares" type="number" step="0.01" required></div>
         <div class="field"><label>入场价</label><input class="inp" name="entry_price" type="number" step="0.01" required></div>
         <div class="field"><label>初始止损</label><input class="inp" name="initial_stop" type="number" step="0.01" required></div>
         <div class="field"><label>离场价</label><input class="inp" name="exit_price" type="number" step="0.01" required></div>
@@ -210,14 +216,19 @@ function switchDeskTab(tab) {
   }
 }
 
+function prefillJournalBtn(btn) {
+  prefillJournal(btn.dataset.sym || '', btn.dataset.shares || '', btn.dataset.entry || '', btn.dataset.stop || '');
+}
+
 function prefillJournal(sym, shares, entry, stop) {
   switchDeskTab('journal');
   var f = document.getElementById('journalAddForm');
   if (!f) return;
-  var today = new Date().toISOString().slice(0, 10);
+  var d = new Date();
+  var today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   f.elements.trade_id.value = 'T' + today.replace(/-/g, '') + '-' + sym;
   f.elements.symbol.value = sym;
-  f.elements.shares.value = Math.round(shares);
+  f.elements.shares.value = shares;
   f.elements.entry_price.value = entry;
   f.elements.initial_stop.value = stop;
   f.elements.exit_date.value = today;
@@ -231,8 +242,13 @@ function evalPositionsLive(force) {
   btn.disabled = true;
   btn.textContent = '正在拉取最新行情...';
   fetch('/api/positions/evaluate?force=' + (force ? '1' : '0'))
-    .then(function(r){ return r.json(); })
-    .then(function(d){
+    .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+    .then(function(res){
+      if (!res.ok) {
+        window.usstockToast('拉取持仓实时行情失败：' + (res.j && res.j.error ? res.j.error : '服务暂不可用'));
+        return;
+      }
+      var d = res.j || {};
       (d.positions || []).forEach(function(p){
         var tr = document.querySelector('tr[data-pos-sym="' + p.symbol + '"]');
         if (!tr) return;

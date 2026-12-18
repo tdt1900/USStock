@@ -37,9 +37,9 @@ SECRET_LABELS: dict[str, str] = {
     "USSTOCK_LLM_API_KEY": "OpenAI 兼容 API Key（预留）",
     "USSTOCK_LLM_BASE_URL": "LLM Base URL（预留）",
     "USSTOCK_LLM_MODEL": "LLM 模型名（预留）",
-    "USSTOCK_PORTAL_TOKEN": "Portal 登录口令（仅服务器 .env）",
-    "USSTOCK_SESSION_SECRET": "Session 签名密钥（仅服务器 .env）",
-    "USSTOCK_PORTAL_URL": "Portal 公网地址（仅服务器 .env）",
+    "USSTOCK_PORTAL_TOKEN": "Portal 登录口令（服务端只读托管）",
+    "USSTOCK_SESSION_SECRET": "Session 签名密钥（服务端只读托管）",
+    "USSTOCK_PORTAL_URL": "Portal 访问地址（服务端只读托管）",
 }
 
 
@@ -91,7 +91,7 @@ def list_settings_view(*, path: Path | None = None) -> list[dict[str, Any]]:
         s_val = stored.get(k, "").strip()
         e_val = (os.environ.get(k) or "").strip()
         effective = s_val or e_val
-        source = "secrets.json" if s_val else ("env" if e_val else "未配置")
+        source = "在线配置" if s_val else ("服务端环境" if e_val else "未配置")
         rows.append(
             {
                 "key": k,
@@ -111,7 +111,7 @@ def list_settings_view(*, path: Path | None = None) -> list[dict[str, Any]]:
                 "editable": False,
                 "configured": bool(e_val),
                 "masked": mask_secret(e_val) if "TOKEN" in k or "SECRET" in k else e_val,
-                "source": "服务器 .env" if e_val else "未配置",
+                "source": "服务端托管" if e_val else "未配置",
             }
         )
     return rows

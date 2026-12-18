@@ -78,9 +78,10 @@ def run_premarket_scan(*, save: bool = True) -> dict[str, Any]:
         target_2r = round(entry + lock_r * unit_r, 2)
         alert = "正常"
         if price is not None:
+            gap_str = f" ({gap_pct:+.1f}%)" if gap_pct is not None else ""
             if price <= stop:
                 alert = f"🔴 盘前跌破止损 (${stop:.2f})，开盘严守止损纪律！"
-                alerts.append(f"⚠️ 持仓破位 {sym}: 盘前 ${price:.2f} ≤ 止损 ${stop:.2f} ({gap_pct:+.1f}%)")
+                alerts.append(f"⚠️ 持仓破位 {sym}: 盘前 ${price:.2f} ≤ 止损 ${stop:.2f}{gap_str}")
             elif stop < entry and price >= target_2r:
                 alert = f"🎯 盘前触及 +{lock_r:.1f}R (${target_2r:.2f})，开盘可减半锁利并推保本！"
                 alerts.append(f"🎯 持仓达标 {sym}: 盘前 ${price:.2f} ≥ +2.0R (${target_2r:.2f})，准备减半推保本")

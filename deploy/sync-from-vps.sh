@@ -7,6 +7,9 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 rsync -az \
   --exclude=cache/ \
+  --exclude=secrets.json \
+  --exclude=usstock.db* \
+  --exclude=*.lock \
   "root@${HOST}:/opt/usstock/data/" \
   "${REPO_ROOT}/data/"
 
