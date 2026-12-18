@@ -1,0 +1,123 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>美股盘前极速预览 · 持仓体检 &amp; 真量 EP 跳空雷达</h1>
+    <div class="subtitle">数据源：<code>data/premarket/YYYY-MM-DD.json</code>（严格锚定上一交易日 16:00 ET 常规盘收盘价）</div>
+  </div>
+  <div class="hdr-right">
+    <button id="btnPmRefresh" class="btn" type="button" onclick="refreshPremarket()">🔄 在线刷新盘前扫描</button>
+    {% if all_dates %}
+    <select class="sel" onchange="if(this.value)location.href='/premarket?date='+encodeURIComponent(this.value)">
+      {% for d in all_dates %}
+      <option value="{{ d }}" {% if d == selected_date %}selected{% endif %}>{{ d }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </div>
+</header>
+
+{% if not doc %}
+<section class="card">
+  <h2>暂无盘前结构化快照</h2>
+  <p class="empty-box">运行 <code>.venv/bin/python .agents/skills/us-premarket-preview/scripts/premarket_scan.py --save</code> 或在对话中触发「美股盘前预览」，即可生成 <code>data/premarket/YYYY-MM-DD.json</code> 并在此实时展示。</p>
+</section>
+{% else %}
+{% if doc.futures %}
+<div class="stats-grid">
+  {% for f in doc.futures %}
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">{{ f.label or f.symbol }}</span><span class="stat-sub">{{ f.symbol }}</span></div>
+    <div class="stat-val">{{ "%.2f"|format(f.price) if f.price is not none else "—" }} <span class="stat-delta">{{ f.pct|pct }}</span></div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if doc.positions %}
+<section class="card port-sec">
+  <h2>0. 持仓盘前风控体检</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>代码</th><th>昨收(16:00)</th><th>盘前价</th><th>盘前涨跌</th><th>硬止损</th><th>状态提示</th></tr></thead>
+      <tbody>
+        {% for p in doc.positions %}
+        <tr>
+          <td><span class="ticker" data-sym="{{ p.symbol|clean_sym }}">{{ p.symbol }}</span></td>
+          <td>${{ "%.2f"|format(p.regularClose) if p.regularClose is not none else "—" }}</td>
+          <td><b>${{ "%.2f"|format(p.premarketPrice) if p.premarketPrice is not none else "—" }}</b></td>
+          <td>{{ p.gapPct|pct }}</td>
+          <td class="neg">${{ "%.2f"|format(p.stopPrice) if p.stopPrice is not none else "—" }}</td>
+          <td class="wrap">{{ p.alert or p.status or "正常" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <h2>1. 昨日 Focus List 盘前承接</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>昨收</th><th>盘前价</th><th>跳空</th><th>扩展量</th><th>承接判定</th></tr></thead>
+        <tbody>
+          {% for x in doc.focusCheck or [] %}
+          <tr>
+            <td><span class="ticker" data-sym="{{ x.symbol|clean_sym }}">{{ x.symbol }}</span></td>
+            <td>${{ "%.2f"|format(x.regularClose) if x.regularClose is not none else "—" }}</td>
+            <td>${{ "%.2f"|format(x.premarketPrice) if x.premarketPrice is not none else "—" }}</td>
+            <td>{{ x.gapPct|pct }}</td>
+            <td>{{ "{:,}".format(x.extVol) if x.extVol is not none else "—" }}</td>
+            <td>{{ x.note or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="muted">无 Focus List 盘前记录</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>2. 真量 EP 跳空雷达（|跳空|≥4% &amp; 扩展量≥10,000）</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>昨收</th><th>盘前价</th><th>跳空</th><th>扩展量</th><th>催化备注</th></tr></thead>
+        <tbody>
+          {% for e in doc.epRadar or [] %}
+          <tr>
+            <td><span class="ticker" data-sym="{{ e.symbol|clean_sym }}">{{ e.symbol }}</span></td>
+            <td>${{ "%.2f"|format(e.regularClose) if e.regularClose is not none else "—" }}</td>
+            <td>${{ "%.2f"|format(e.premarketPrice) if e.premarketPrice is not none else "—" }}</td>
+            <td>{{ e.gapPct|pct }}</td>
+            <td>{{ "{:,}".format(e.extVol) if e.extVol is not none else "—" }}</td>
+            <td class="wrap">{{ e.catalyst or e.note or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="muted">无满足真量门槛的 EP 跳空标的</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function refreshPremarket() {
+  var btn = document.getElementById('btnPmRefresh');
+  btn.disabled = true;
+  btn.textContent = '扫描中（约 10-20s）...';
+  fetch('/api/premarket/refresh', {method: 'POST'})
+    .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+    .then(function(res){
+      if (res.ok) { location.href = '/premarket?date=' + encodeURIComponent(res.j.date); }
+      else { window.usstockToast('刷新失败：' + (res.j.error || '未知错误')); btn.disabled = false; btn.textContent = '🔄 在线刷新盘前扫描'; }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>护城河高弹性活跃 Top 100 股票池</h1>
+    <div class="subtitle">更新于 {{ meta.updated_at or "—" }} · 门槛：Price ≥ ${{ meta.min_price or 20 }} · ADR20% ≥ {{ meta.min_adr_pct or 2.2 }}% · 20日均成交额 ≥ ${{ meta.min_dollar_vol_m or 80 }}M</div>
+  </div>
+  <div class="hdr-right">
+    <input id="uniSearch" class="inp" placeholder="搜索代码 / 行业 / 题材..." oninput="filterUniverse()">
+    <select id="uniTier" class="sel" onchange="filterUniverse()">
+      <option value="">全部壁垒梯队</option>
+      <option value="CORE_MOAT">🏰 CORE_MOAT</option>
+      <option value="EMERGING_MOAT">🚀 EMERGING_MOAT</option>
+    </select>
+    <select id="uniTheme" class="sel" onchange="filterUniverse()">
+      <option value="">全部 18 大主线</option>
+      {% for tn in theme_names %}<option value="{{ tn }}">{{ tn }}</option>{% endfor %}
+    </select>
+  </div>
+</header>
+
+<section class="card">
+  <h2>活跃池明细（共 <span id="uniCount">{{ stocks|length }}</span> 只）</h2>
+  <div class="tbl-wrap">
+    <table id="uniTable">
+      <thead><tr><th>#</th><th>代码</th><th>壁垒梯队</th><th>所属主线</th><th>现价</th><th>ADR20%</th><th>20日均额($M)</th><th>20D 涨跌</th><th>20D RS</th><th>综合分</th></tr></thead>
+      <tbody>
+        {% for s in stocks %}
+        <tr data-sym="{{ s.symbol }}" data-tier="{{ s.moat_tier }}" data-themes="{{ s.themes|join('|') }}" data-sector="{{ s.sector or '' }}">
+          <td class="muted">{{ loop.index }}</td>
+          <td><span class="ticker" data-sym="{{ s.symbol }}">{{ s.symbol }}</span><div class="sub-line">{{ s.sector or "" }}</div></td>
+          <td>
+            {% if s.moat_tier == 'CORE_MOAT' %}<span class="badge badge-blue">🏰 核心壁垒</span>
+            {% elif s.moat_tier == 'EMERGING_MOAT' %}<span class="badge badge-purple">🚀 成长新贵</span>
+            {% else %}<span class="badge badge-gray">{{ s.moat_tier }}</span>{% endif %}
+          </td>
+          <td class="wrap">{% for t in s.themes %}<span class="tag">{{ t }}</span>{% else %}<span class="muted">—</span>{% endfor %}</td>
+          <td><b>${{ "%.2f"|format(s.close) }}</b></td>
+          <td><b>{{ "%.2f"|format(s.adr20_pct) }}%</b></td>
+          <td>${{ "%.0f"|format(s.dollar_vol20_m) }}M</td>
+          <td>{{ s.pct_20d|pct }}</td>
+          <td>{{ s.rs_20d|pct }}</td>
+          <td>{{ "%.1f"|format(s.rank_score) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="muted">暂无股票池数据</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterUniverse() {
+  var q = (document.getElementById('uniSearch').value || '').trim().toUpperCase();
+  var tier = document.getElementById('uniTier').value;
+  var theme = document.getElementById('uniTheme').value;
+  var rows = document.querySelectorAll('#uniTable tbody tr[data-sym]');
+  var vis = 0;
+  rows.forEach(function(r){
+    var okTier = !tier || r.dataset.tier === tier;
+    var okTheme = !theme || (r.dataset.themes || '').indexOf(theme) !== -1;
+    var okQ = !q || (r.dataset.sym + ' ' + r.dataset.sector + ' ' + r.dataset.themes).toUpperCase().indexOf(q) !== -1;
+    var show = okTier && okTheme && okQ;
+    r.style.display = show ? '' : 'none';
+    if (show) vis++;
+  });
+  document.getElementById('uniCount').textContent = vis;
+}
+</script>
+{% endblock %}

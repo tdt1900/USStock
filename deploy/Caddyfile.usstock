@@ -1,0 +1,9 @@
+# USStock Web Portal Caddy 反向代理片段（与 fuppan :8443 与 VLESS :443 隔离共存）
+https://23.94.70.80:8444, https://100.90.74.21:8444 {
+	tls internal
+
+	reverse_proxy 127.0.0.1:8766 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+}

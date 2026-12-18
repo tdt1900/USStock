@@ -1,0 +1,12 @@
+[Unit]
+Description=USStock Scheduled Job (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/usstock
+EnvironmentFile=-/opt/usstock/.env
+ExecStart=/opt/usstock/.venv/bin/python3 /opt/usstock/scripts/job_runner.py run %i
+MemoryMax=300M
+NoNewPrivileges=true

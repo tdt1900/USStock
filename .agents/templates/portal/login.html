@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · USStock 美股波段复盘看板</title>
+<style>
+{{ root_css | safe }}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  padding: 20px;
+}
+.card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 24px 24px;
+}
+h1 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.sub { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
+label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+input[type="password"] {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+}
+input[type="password"]:focus { border-color: var(--blue); }
+button {
+  margin-top: 14px;
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--blue);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { opacity: 0.92; }
+.err {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--red);
+  background: var(--red-bg);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+}
+.foot { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>USStock 美股波段看板</h1>
+    <p class="sub">护城河高弹性核心池 · 请输入访问口令</p>
+    {% if error %}
+    <div class="err" role="alert">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/login" autocomplete="on">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <label for="token">访问口令</label>
+      <input id="token" name="token" type="password" required autofocus autocomplete="current-password" placeholder="USSTOCK_PORTAL_TOKEN">
+      <button type="submit">登录</button>
+    </form>
+    <p class="foot">登录后保持 30 天 HttpOnly 安全会话</p>
+  </main>
+</body>
+</html>

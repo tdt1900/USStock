@@ -1,11 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "us-stock-swing-agent"
-version = "0.1.0"
-description = "US Top-100 Active Mid/Large-Cap Swing Trading & Review Toolkit (Skill + Python)"
+version = "1.0.0"
+description = "US Core Moat & High-ADR Swing Trading System (JSON SSOT + Web Portal + VPS Automation)"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "jinja2>=3.1.4",
+    "markupsafe>=2.1.0",
+    "itsdangerous>=2.2.0",
+    "python-multipart>=0.0.12",
     "yfinance>=0.2.50",
     "pandas>=2.2.0",
     "numpy>=1.26.0",
     "tabulate>=0.9.0",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27.0",
+    "ruff>=0.7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["data", ".cache", ".venv"]
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "B", "UP", "C90"]
+ignore = [
+    "E501",
+    "B008",  # FastAPI Form/Query/File defaults
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20

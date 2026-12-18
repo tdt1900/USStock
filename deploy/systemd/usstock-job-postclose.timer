@@ -1,0 +1,11 @@
+[Unit]
+Description=USStock Post-Close Backtest Evaluation (16:25 ET Mon-Fri)
+
+[Timer]
+OnCalendar=Mon..Fri 16:25:00 America/New_York
+Persistent=true
+RandomizedDelaySec=30
+Unit=usstock-job@postclose.service
+
+[Install]
+WantedBy=timers.target

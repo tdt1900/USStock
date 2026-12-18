@@ -1,0 +1,11 @@
+[Unit]
+Description=USStock Weekly Review & Top-100 Universe Refresh (Sat 10:00 ET)
+
+[Timer]
+OnCalendar=Sat 10:00:00 America/New_York
+Persistent=true
+RandomizedDelaySec=60
+Unit=usstock-job@weekly.service
+
+[Install]
+WantedBy=timers.target

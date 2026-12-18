@@ -1,0 +1,57 @@
+"""US NYSE trading calendar, Eastern Time DST helpers, and session-aware cache key."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+NY_TZ = ZoneInfo("America/New_York")
+
+
+def is_us_market_holiday(d: date) -> bool:
+    """Lightweight check for major NYSE holidays (New Year, Juneteenth, July 4, Labor, Thanksgiving, Christmas)."""
+    m, day, wd = d.month, d.day, d.weekday()
+    if (m == 1 and day == 1) or (m == 1 and day == 2 and wd == 0):
+        return True
+    if (m == 6 and day == 19) or (m == 6 and day == 18 and wd == 4) or (m == 6 and day == 20 and wd == 0):
+        return True
+    if (m == 7 and day == 4) or (m == 7 and day == 3 and wd == 4) or (m == 7 and day == 5 and wd == 0):
+        return True
+    if m == 9 and wd == 0 and 1 <= day <= 7:
+        return True
+    if m == 11 and wd == 3 and 22 <= day <= 28:
+        return True
+    if (m == 12 and day == 25) or (m == 12 and day == 24 and wd == 4) or (m == 12 and day == 26 and wd == 0):
+        return True
+    return False
+
+
+def is_us_trading_day(d: date | None = None) -> bool:
+    target = d or datetime.now(NY_TZ).date()
+    return target.weekday() < 5 and not is_us_market_holiday(target)
+
+
+def prev_ny_trading_day(d: date) -> date:
+    cur = d - timedelta(days=1)
+    while cur.weekday() >= 5 or is_us_market_holiday(cur):
+        cur -= timedelta(days=1)
+    return cur
+
+
+def get_us_session_cache_key(now_ny: datetime | None = None) -> tuple[str, str]:
+    """Return (session_date_yyyymmdd, phase) in America/New_York time.
+
+    - Regular US hours (09:30–16:05 ET on trading days): phase='intraday'
+    - After 16:05 ET on a trading day: phase='closed' for today
+    - Before 09:30 ET, weekends, or NYSE holidays: phase='closed' for most recent completed session
+    """
+    now = now_ny or datetime.now(NY_TZ)
+    d = now.date()
+    t = now.time()
+    if is_us_trading_day(d):
+        if time(9, 30) <= t < time(16, 5):
+            return d.strftime("%Y%m%d"), "intraday"
+        if t >= time(16, 5):
+            return d.strftime("%Y%m%d"), "closed"
+        return prev_ny_trading_day(d).strftime("%Y%m%d"), "closed"
+    return prev_ny_trading_day(d + timedelta(days=1)).strftime("%Y%m%d"), "closed"

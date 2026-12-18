@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ title }} · USStock</title>
+<style>{{ common_css | safe }}</style>
+{% block head_extra %}{% endblock %}
+</head>
+<body>
+<div class="topbar-wrap">
+  <nav class="topnav">
+    <a class="nav-brand" href="/">US<span>Stock</span></a>
+    <div class="nav-links">
+      {% for item in nav_items %}
+      <a href="{{ item.href }}" id="nav-{{ item.id }}" class="{% if active_nav == item.id %}active{% endif %}">{{ item.label }}</a>
+      {% endfor %}
+    </div>
+    <form class="nav-search" onsubmit="event.preventDefault();var v=this.sym.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}">
+      <input name="sym" placeholder="诊断代码..." autocomplete="off">
+      <button class="btn btn-alt" type="submit" style="padding:5px 9px;font-size:12px;">🔍</button>
+    </form>
+    {% if auth_enabled %}
+    <a class="btn btn-alt" href="/logout" style="font-size:12px;padding:5px 9px;">退出</a>
+    {% endif %}
+  </nav>
+</div>
+
+<main class="page-wrap">
+{% block content %}{% endblock %}
+<footer class="foot">USStock v1.0 JSON SSOT · Web Portal 原生渲染 · 双击任意代码打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
+</main>
+
+{% include "portal/stock_drawer.html" %}
+<div id="toast" class="toast"></div>
+<script>
+(function(){
+  var toastTimer = null;
+  function showToast(msg) {
+    var t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2200);
+  }
+  window.usstockToast = showToast;
+
+  var activeSym = null;
+  function highlightSym(sym) {
+    activeSym = (activeSym === sym) ? null : sym;
+    document.querySelectorAll('.ticker').forEach(function(el){
+      el.classList.toggle('active-hl', activeSym && el.dataset.sym === activeSym);
+    });
+  }
+
+  document.addEventListener('click', function(e){
+    var pill = e.target.closest('.ticker');
+    if (pill && pill.dataset.sym) {
+      highlightSym(pill.dataset.sym);
+      return;
+    }
+    var btn = e.target.closest('.copy-btn');
+    if (btn && btn.dataset.clip) {
+      var text = btn.dataset.clip;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function(){
+          showToast('已复制 ToS 指令: ' + text.slice(0, 44) + (text.length > 44 ? '...' : ''));
+        }).catch(function(){ fallbackCopy(text); });
+      } else {
+        fallbackCopy(text);
+      }
+    }
+  });
+
+  document.addEventListener('dblclick', function(e){
+    var pill = e.target.closest('.ticker');
+    if (pill && pill.dataset.sym && window.openStockDrawer) {
+      window.openStockDrawer(pill.dataset.sym);
+    }
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast('已复制 ToS 指令'); } catch(_) {}
+    document.body.removeChild(ta);
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') {
+      if (window.closeStockDrawer) window.closeStockDrawer();
+      if (activeSym) highlightSym(activeSym);
+    }
+  });
+
+  var hb = document.getElementById('nav-health');
+  if (hb && window.fetch) {
+    fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d && d.recentFailed > 0) {
+        hb.textContent = '作业异常(' + d.recentFailed + ')';
+        hb.style.color = 'var(--red)';
+      }
+    }).catch(function(){});
+  }
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

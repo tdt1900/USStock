@@ -1,0 +1,11 @@
+[Unit]
+Description=USStock Premarket Scan & EP Radar (08:45 ET Mon-Fri)
+
+[Timer]
+OnCalendar=Mon..Fri 08:45:00 America/New_York
+Persistent=true
+RandomizedDelaySec=20
+Unit=usstock-job@premarket.service
+
+[Install]
+WantedBy=timers.target

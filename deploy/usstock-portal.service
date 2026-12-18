@@ -1,0 +1,17 @@
+[Unit]
+Description=USStock Swing Review & ToS Web Portal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/usstock
+EnvironmentFile=-/opt/usstock/.env
+ExecStart=/opt/usstock/.venv/bin/python3 /opt/usstock/scripts/serve_portal.py --host 127.0.0.1 --port 8766
+Restart=always
+RestartSec=3
+MemoryMax=250M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

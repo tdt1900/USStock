@@ -2,28 +2,20 @@
 
 from __future__ import annotations
 
-import sys
 import unittest
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SWING_SCRIPTS = PROJECT_ROOT / ".agents" / "skills" / "us-swing-review" / "scripts"
-PREMARKET_SCRIPTS = PROJECT_ROOT / ".agents" / "skills" / "us-premarket-preview" / "scripts"
-sys.path.insert(0, str(SWING_SCRIPTS))
-sys.path.insert(0, str(PREMARKET_SCRIPTS))
-
-from common import compute_theme_resonance, detect_setups, get_us_session_cache_key  # noqa: E402
-from eval_swing import classify_verdict, evaluate_ticker_window  # noqa: E402
-from journal_review import aggregate_lots_by_trade  # noqa: E402
-from position_manager import evaluate_portfolio  # noqa: E402
-from premarket_scan import extract_regular_vs_ext_move  # noqa: E402
-from sync_tos_csv import merge_tos_into_positions, parse_tos_statement_text  # noqa: E402
-from tos_helper import build_tos_order_plan  # noqa: E402
-from validate_review import validate_review_dict  # noqa: E402
+from usstock.domain.backtest import classify_verdict, evaluate_ticker_window
+from usstock.domain.journal import aggregate_lots_by_trade
+from usstock.domain.positions import evaluate_portfolio
+from usstock.domain.review import validate_review_dict
+from usstock.domain.tos import build_tos_order_plan, merge_tos_into_positions, parse_tos_statement_text
+from usstock.domain.universe import compute_theme_resonance
+from usstock.market.calendar import get_us_session_cache_key
+from usstock.market.quotes import extract_regular_vs_ext_move
 
 
 class TestUSSwingSystem(unittest.TestCase):

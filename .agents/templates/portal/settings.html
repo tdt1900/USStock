@@ -1,0 +1,59 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>密钥与飞书告警设置</h1>
+    <div class="subtitle">Web 可编辑项原子写入 <code>data/secrets.json</code>（权限 0600，优先级高于环境变量）；启动硬密钥仅由服务器 <code>.env</code> 管理</div>
+  </div>
+  <div class="hdr-right">
+    <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()">🔔 发送飞书测试消息</button>
+  </div>
+</header>
+
+{% if flash %}
+<div class="callout callout-success" style="margin-bottom:16px;"><div class="callout-body">{{ flash }}</div></div>
+{% endif %}
+
+<section class="card">
+  <h2>运行时配置项（留空保存表示维持原值，填入 <code>__CLEAR__</code> 可清空）</h2>
+  <form method="post" action="/settings/save">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>配置项</th><th>当前状态</th><th>来源</th><th>修改值</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td><b>{{ r.label }}</b><div class="sub-line"><code>{{ r.key }}</code></div></td>
+            <td>{% if r.configured %}<span class="badge badge-green">已配置</span> <code class="tos-code">{{ r.masked }}</code>{% else %}<span class="badge badge-gray">未配置</span>{% endif %}</td>
+            <td class="muted">{{ r.source }}</td>
+            <td>
+              {% if r.editable %}
+              <input class="inp" type="password" name="{{ r.key }}" placeholder="留空保持不变" autocomplete="new-password" style="width:100%;min-width:220px;">
+              {% else %}
+              <span class="muted">只读（由服务器 .env 提供）</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div style="margin-top:14px;"><button class="btn" type="submit">保存设置</button></div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function testWebhook() {
+  var btn = document.getElementById('btnTestHook');
+  btn.disabled = true;
+  fetch('/api/settings/test-webhook', {method: 'POST'})
+    .then(function(r){ return r.json().then(function(j){ return {ok: r.ok && j.ok}; }); })
+    .then(function(res){
+      window.usstockToast(res.ok ? '飞书测试消息已发送 ✅' : '发送失败：请先配置并保存飞书 Webhook URL');
+    })
+    .finally(function(){ btn.disabled = false; });
+}
+</script>
+{% endblock %}

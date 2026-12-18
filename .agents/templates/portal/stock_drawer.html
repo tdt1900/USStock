@@ -1,0 +1,103 @@
+<div id="drawerMask" class="drawer-mask" onclick="closeStockDrawer()"></div>
+<aside id="stockDrawer" class="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <strong id="drTitle" style="font-size:16px;">个股深度诊断 &amp; ToS 算仓</strong>
+      <div id="drSub" class="sub-line">双击任意代码或顶栏输入代码即可下钻</div>
+    </div>
+    <button class="btn btn-alt" type="button" onclick="closeStockDrawer()">关闭 (Esc)</button>
+  </div>
+  <div class="drawer-body" id="drBody">
+    <div class="empty-box">请输入股票代码开始诊断。</div>
+  </div>
+</aside>
+
+<script>
+(function(){
+  var currentSym = '';
+  function closeStockDrawer() {
+    document.getElementById('drawerMask').classList.remove('open');
+    document.getElementById('stockDrawer').classList.remove('open');
+  }
+  window.closeStockDrawer = closeStockDrawer;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function renderDrawer(d) {
+    var m = d.metrics || {};
+    var o = d.tosOrder || {};
+    var held = d.heldPosition;
+    var oco = (o.ocoStopLeg && o.ocoLockLeg) ? (o.ocoStopLeg + ' | ' + o.ocoLockLeg) : (o.ocoStopLeg || '');
+    var heldHtml = '';
+    if (held) {
+      heldHtml = '<div class="callout callout-info" style="margin-bottom:12px;">'
+        + '<div class="callout-title">当前已持仓 · ' + esc(held.verdictLabel) + '</div>'
+        + '<div class="callout-body">' + held.shares + ' 股 | 成本 $' + held.entryPrice + ' | 止损 $' + held.stopPrice + ' | 浮动 ' + (held.unrealizedR >= 0 ? '+' : '') + held.unrealizedR + 'R<br>' + esc(held.reason) + '</div>'
+        + '</div>';
+    }
+    var tagsHtml = (m.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') || '<span class="muted">无</span>';
+    document.getElementById('drTitle').textContent = d.symbol + ' · ' + (d.moatTier || '');
+    document.getElementById('drSub').textContent = (d.sector || '') + (d.themes && d.themes.length ? ' · ' + d.themes.join(' / ') : '');
+    document.getElementById('drBody').innerHTML = heldHtml
+      + '<div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">'
+      + '  <div class="stat-card"><div class="stat-label">现价 / 1D</div><div class="stat-val">$' + m.close + ' <span class="stat-delta">' + m.pct_1d + '%</span></div><div class="stat-meta">5D ' + m.pct_5d + '% · ADR ' + (m.adr20 || '—') + '%</div></div>'
+      + '  <div class="stat-card"><div class="stat-label">乖离 / RVOL</div><div class="stat-val">' + m.dist_ema20_atr + 'x ATR</div><div class="stat-meta">RVOL ' + m.rvol + 'x · 20D RS ' + m.rs_pct_20d + '%</div></div>'
+      + '</div>'
+      + '<div class="callout" style="margin-bottom:12px;"><div class="callout-title">周期结构与 65m / 财报</div>'
+      + '  <div class="callout-body"><b>周期：</b>' + esc(d.priceCycle) + '<br><b>形态：</b>' + tagsHtml + '<br><b>65m：</b>' + esc(d.intraday65m) + '<br><b>财报：</b>' + esc(d.nextEarnings) + '</div>'
+      + '</div>'
+      + '<div class="card" style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);">'
+      + '  <div style="font-weight:700;margin-bottom:8px;">交互式 ToS 1st-Triggers-OCO 算仓</div>'
+      + '  <form class="form-grid" style="grid-template-columns:1fr 1fr 1fr;" onsubmit="event.preventDefault();window.recalcDrawer();">'
+      + '    <div class="field"><label>入场价 ($)</label><input id="drEntry" class="inp" type="number" step="0.01" value="' + o.entryTrigger + '"></div>'
+      + '    <div class="field"><label>硬止损 ($)</label><input id="drStop" class="inp" type="number" step="0.01" value="' + o.stopPrice + '"></div>'
+      + '    <div class="field"><label>风险 (%)</label><input id="drRisk" class="inp" type="number" step="0.05" value="' + d.riskPct + '"></div>'
+      + '    <div style="grid-column:1/-1;"><button class="btn" type="submit" style="width:100%;justify-content:center;">重算股数与 ToS 条件单</button></div>'
+      + '  </form>'
+      + '  <div class="tos-box" style="margin-top:10px;">'
+      + '    <div class="sub-line">建议股数：<b>' + o.shares + ' 股</b>（占仓 ' + o.positionPct + '% · 实险 ' + o.riskPct + '% · 止损宽 ' + esc(o.stopVsAdr) + ' · +2R=$' + o.lockTargetPrice + '）</div>'
+      + '    <div style="margin-top:6px;"><code class="tos-code">' + esc(o.primaryClipboard) + '</code></div>'
+      + '    <div class="btn-row">'
+      + (o.primaryClipboard && !o.primaryClipboard.startsWith('#') ? '<button class="copy-btn" type="button" data-clip="' + esc(o.primaryClipboard) + '">📋 复制主单</button>' : '')
+      + (oco ? '<button class="copy-btn" type="button" data-clip="' + esc(oco) + '">📋 复制OCO止损/锁利腿</button>' : '')
+      + '    </div>'
+      + '    <div class="sub-line" style="margin-top:6px;">' + esc(o.freeRollNote) + '</div>'
+      + '  </div>'
+      + '</div>';
+  }
+
+  function fetchDeepDive(sym, params) {
+    currentSym = sym;
+    document.getElementById('drawerMask').classList.add('open');
+    document.getElementById('stockDrawer').classList.add('open');
+    document.getElementById('drTitle').textContent = sym + ' · 加载中...';
+    document.getElementById('drBody').innerHTML = '<div class="empty-box">正在拉取 ' + esc(sym) + ' 日线、65m 结构与财报倒计时...</div>';
+    var qs = new URLSearchParams(Object.assign({symbol: sym}, params || {}));
+    fetch('/api/deep-dive?' + qs.toString())
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (!res.ok) {
+          document.getElementById('drBody').innerHTML = '<div class="avoid-card">诊断失败：' + esc(res.j.error || '未知错误') + '</div>';
+          return;
+        }
+        renderDrawer(res.j);
+      })
+      .catch(function(err){
+        document.getElementById('drBody').innerHTML = '<div class="avoid-card">网络异常：' + esc(err) + '</div>';
+      });
+  }
+
+  window.openStockDrawer = function(sym) { fetchDeepDive(sym, {}); };
+  window.recalcDrawer = function() {
+    if (!currentSym) return;
+    fetchDeepDive(currentSym, {
+      entry: document.getElementById('drEntry').value,
+      stop: document.getElementById('drStop').value,
+      risk: document.getElementById('drRisk').value,
+      fast: '1'
+    });
+  };
+})();
+</script>

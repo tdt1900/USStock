@@ -1,0 +1,58 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>路径感知回测台账（Path-Aware Swing Backtest）</h1>
+    <div class="subtitle">数据源：<code>data/backtest/history.json</code> · 更新于 {{ stats.updated_at }} · 逐日模拟盘中止损与 +2.0R 减半推保本路径</div>
+  </div>
+</header>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">累计回测样本</span><span class="stat-sub">已结案 / 总计</span></div>
+    <div class="stat-val">{{ stats.settled }} / {{ stats.total }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">胜率（已结案）</span></div>
+    <div class="stat-val {% if stats.win_rate is not none and stats.win_rate >= 50 %}pos{% endif %}">{{ ("%.1f%%"|format(stats.win_rate)) if stats.win_rate is not none else "待验证" }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">+2R 推保本转化率</span><span class="stat-sub">Free Roll Unlocked</span></div>
+    <div class="stat-val pos">{{ ("%.1f%%"|format(stats.free_roll_rate)) if stats.free_roll_rate is not none else "待验证" }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">路径实现均 R</span></div>
+    <div class="stat-val">{{ stats.avg_r|rval if stats.avg_r is not none else "待验证" }}</div>
+  </div>
+</div>
+
+<section class="card">
+  <h2>逐笔复盘追踪明细</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr><th>复盘日</th><th>大盘</th><th>代码</th><th>裁量</th><th>形态</th><th>基准价 / 止损</th><th>1D / 3D / 5D / 10D</th><th>MFE / MAE</th><th>+2R 保本</th><th>实现 R</th><th>判定</th></tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td><a href="/daily?date={{ r.review_date }}" style="color:var(--blue);text-decoration:none;">{{ r.review_date }}</a></td>
+          <td><span class="badge {% if r.regime == 'GREEN' %}badge-green{% elif r.regime == 'RED' %}badge-red{% else %}badge-amber{% endif %}">{{ r.regime }}</span></td>
+          <td><span class="ticker" data-sym="{{ r.symbol }}">{{ r.symbol }}</span><div class="sub-line">{{ r.moat_tier or "" }}</div></td>
+          <td>{{ r.participation }}</td>
+          <td>{% for s in r.setups or [] %}<span class="tag">{{ s }}</span>{% endfor %}</td>
+          <td>{{ r.entry_close|money }}<div class="sub-line neg">{% if r.stop_price is not none %}止损 {{ r.stop_price|money }}{% else %}—{% endif %}</div></td>
+          <td>{{ r.ret_1d|pct }} / {{ r.ret_3d|pct }} / {{ r.ret_5d|pct }} / {{ r.ret_10d|pct }}</td>
+          <td>{{ r.mfe_pct|pct }} / {{ r.mae_pct|pct }}</td>
+          <td>{% if r.free_roll_unlocked == true %}<span class="badge badge-green">🟢 已推保本</span>{% elif r.stop_hit == true %}<span class="badge badge-red">🔴 触发止损</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{{ r.realized_r|rval }}</td>
+          <td><b>{{ r.verdict }}</b><div class="sub-line">{{ r.horizon }}</div></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="muted">暂无回测记录</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

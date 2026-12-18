@@ -1,0 +1,127 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>持仓风控阀门 &amp; thinkorswim 工作台</h1>
+    <div class="subtitle">真相源：<code>data/positions.json</code> · 更新于 {{ cfg.updatedAt or "—" }}</div>
+  </div>
+  <div class="hdr-right">
+    <button id="btnEval" class="btn" type="button" onclick="evalPositionsLive(true)">🔄 拉取行情 &amp; 重算 Free-Roll 裁决</button>
+    <a class="btn btn-alt" href="/api/tos-watchlist">下载 ToS Watchlist</a>
+  </div>
+</header>
+
+{% if flash %}
+<div class="callout callout-success" style="margin-bottom:16px;">
+  <div class="callout-title">操作提示</div>
+  <div class="callout-body">{{ flash }}</div>
+</div>
+{% endif %}
+
+{% set bar_cls = 'bar-red' if open_heat >= max_heat else ('bar-amber' if open_heat >= max_heat * 0.7 else 'bar-green') %}
+<section class="card port-sec">
+  <h2>未推保本总在险敞口 (Open Heat)<span class="hint">止损 ≥ 成本自动标记为 🟢 无风险底仓（Free Roll），不计入 Open Heat</span></h2>
+  <div class="heat-bar-box">
+    <div class="heat-meta">
+      <span>当前 Open Heat: <b>{{ "%.2f"|format(open_heat) }}%</b> / {{ "%.1f"|format(max_heat) }}% 上限</span>
+      <span class="{{ 'pos' if open_heat < max_heat else 'neg' }}">{{ '✅ 剩余敞口 ' ~ "%.2f"|format(max_heat - open_heat) ~ '%' if open_heat < max_heat else '🔒 已触及风险红线，禁止新开有风险仓位' }}</span>
+    </div>
+    <div class="heat-track"><div class="heat-fill {{ bar_cls }}" style="width:{{ '%.1f'|format(heat_pct) }}%"></div></div>
+  </div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>代码</th><th>风险状态</th><th>股数</th><th>成本 / 止损</th><th>单笔在险</th><th>+2R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for p in positions %}
+        <tr data-pos-sym="{{ p.symbol }}">
+          <td><span class="ticker" data-sym="{{ p.symbol }}">{{ p.symbol }}</span><div class="sub-line">{{ p.note or "" }}</div></td>
+          <td>{% if p.isFree %}<span class="badge badge-green">🟢 无风险底仓</span>{% else %}<span class="badge badge-red">🔴 有风险仓位</span>{% endif %}</td>
+          <td>{{ p.shares }}</td>
+          <td>${{ "%.2f"|format(p.entryPrice) }}<div class="sub-line {{ 'pos' if p.isFree else 'neg' }}">止损 ${{ "%.2f"|format(p.stopPrice) }}</div></td>
+          <td>{{ "%.2f"|format(p.riskPct) }}%</td>
+          <td>{{ ("$" ~ "%.2f"|format(p.target2R)) if p.target2R else "已推保本" }}</td>
+          <td class="wrap pos-live-cell"><span class="muted">点击右上角按钮拉取最新裁决</span></td>
+          <td>
+            <form method="post" action="/positions/delete" style="display:inline;">
+              <input type="hidden" name="symbol" value="{{ p.symbol }}">
+              <button class="btn btn-danger" type="submit" style="padding:3px 9px;font-size:11.5px;">移除</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="muted">当前空仓（100% 现金无风险状态）。可在下方手工添加或导入 ToS CSV。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>新增 / 更新单笔持仓</h2>
+    <form method="post" action="/positions/add">
+      <div class="form-grid">
+        <div class="field"><label>股票代码</label><input class="inp" name="symbol" placeholder="如 NVDA" required></div>
+        <div class="field"><label>股数</label><input class="inp" name="shares" type="number" step="0.01" required></div>
+        <div class="field"><label>成本价 ($)</label><input class="inp" name="entryPrice" type="number" step="0.01" required></div>
+        <div class="field"><label>硬止损 ($)</label><input class="inp" name="stopPrice" type="number" step="0.01" required></div>
+      </div>
+      <div class="field" style="margin-top:10px;"><label>备注（可选）</label><input class="inp" name="note" placeholder="如 1/2已锁利，余仓保本"></div>
+      <div style="margin-top:12px;"><button class="btn" type="submit">保存持仓</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>一键导入 thinkorswim Account Statement CSV</h2>
+    <p class="subtitle" style="margin-bottom:12px;">在 ToS 中 <code>Monitor → Account Statement → Export to file</code>，上传后自动合并同步持仓、净值与活跃止损单。</p>
+    <form method="post" action="/positions/import-tos" enctype="multipart/form-data">
+      <input class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:12px;">
+      <button class="btn" type="submit">上传并同步 ToS CSV</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>账户风控阀门参数</h2>
+  <form method="post" action="/positions/config">
+    <div class="form-grid">
+      <div class="field"><label>账户净值 ($)</label><input class="inp" name="accountEquity" type="number" step="100" value="{{ cfg.accountEquity or 100000 }}"></div>
+      <div class="field"><label>单笔默认风险 (%)</label><input class="inp" name="defaultRiskPct" type="number" step="0.05" value="{{ cfg.defaultRiskPct or 0.85 }}"></div>
+      <div class="field"><label>最大 Open Heat (%)</label><input class="inp" name="maxOpenHeatPct" type="number" step="0.1" value="{{ cfg.maxOpenHeatPct or 3.0 }}"></div>
+      <div class="field"><label>单股上限 (%)</label><input class="inp" name="maxSinglePosPct" type="number" step="1" value="{{ cfg.maxSinglePosPct or 30.0 }}"></div>
+      <div class="field"><label>减半推保本倍数 (R)</label><input class="inp" name="lockProfitR" type="number" step="0.1" value="{{ cfg.lockProfitR or 2.0 }}"></div>
+      <div><button class="btn" type="submit">保存风控配置</button></div>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function evalPositionsLive(force) {
+  var btn = document.getElementById('btnEval');
+  if (!document.querySelector('tr[data-pos-sym]')) return;
+  btn.disabled = true;
+  btn.textContent = '正在拉取最新行情...';
+  fetch('/api/positions/evaluate?force=' + (force ? '1' : '0'))
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      (d.positions || []).forEach(function(p){
+        var tr = document.querySelector('tr[data-pos-sym="' + p.symbol + '"]');
+        if (!tr) return;
+        var cell = tr.querySelector('.pos-live-cell');
+        var rCls = p.unrealizedR >= 0 ? 'pos' : 'neg';
+        cell.innerHTML = '<b>$' + p.close.toFixed(2) + '</b> (<span class="' + rCls + '">' + (p.unrealizedR >= 0 ? '+' : '') + p.unrealizedR.toFixed(2) + 'R</span>) · <b>' + p.verdictLabel + '</b>'
+          + '<div class="sub-line">' + p.reason + '</div>'
+          + '<div style="margin-top:4px;"><code class="tos-code">' + p.tosOrder + '</code> '
+          + '<button class="copy-btn" type="button" data-clip="' + p.tosOrder.replace(/"/g, '&quot;') + '">📋 复制ToS</button></div>';
+      });
+    })
+    .finally(function(){
+      btn.disabled = false;
+      btn.textContent = '🔄 拉取行情 & 重算 Free-Roll 裁决';
+    });
+}
+</script>
+{% endblock %}

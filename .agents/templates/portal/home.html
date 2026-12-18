@@ -1,0 +1,73 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>USStock · 美股护城河高弹性波段工作台</h1>
+    <div class="subtitle">唯一真相源：<code>data/daily/YYYY-MM-DD.json</code> · 废弃离线 HTML · 实时 Web Portal 驱动</div>
+  </div>
+  <div class="hdr-right">
+    {% if latest_doc %}
+    <a class="btn" href="/daily?date={{ latest_doc.date }}">打开最新日复盘 ({{ latest_doc.date }})</a>
+    <a class="btn btn-alt" href="/api/tos-watchlist">导出 ToS Watchlist</a>
+    {% endif %}
+  </div>
+</header>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">最新大盘红绿灯</span><span class="stat-sub">{{ latest_doc.date if latest_doc else "—" }}</span></div>
+    {% if latest_doc %}
+    {% set st = latest_doc.regime.status %}
+    <div class="stat-val {% if st == 'GREEN' %}pos{% elif st == 'RED' %}neg{% else %}warn{% endif %}">{{ latest_doc.regime.label }}</div>
+    <div class="stat-meta">仓位上限 {{ latest_doc.regime.maxExposure }} · VIX {{ "%.2f"|format(latest_doc.regime.vix) }}</div>
+    {% else %}
+    <div class="stat-val muted">暂无数据</div>
+    <div class="stat-meta">请先完成一次日复盘 JSON 归档</div>
+    {% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">当前持仓 / 账户净值</span><a class="stat-sub" href="/positions" style="color:var(--blue);text-decoration:none;">管理 →</a></div>
+    <div class="stat-val">{{ pos_count }} 只 · {{ positions_cfg.accountEquity|money }}</div>
+    <div class="stat-meta">Open Heat 上限 {{ positions_cfg.maxOpenHeatPct or 3.0 }}% · 单笔风险 {{ positions_cfg.defaultRiskPct or 0.85 }}%</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">活跃护城河核心池</span><a class="stat-sub" href="/universe" style="color:var(--blue);text-decoration:none;">查看 →</a></div>
+    <div class="stat-val">{{ universe_count }} 只</div>
+    <div class="stat-meta">更新于 {{ universe_updated }} · ADR≥2.2%</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">历史归档 &amp; 回测</span><a class="stat-sub" href="/backtest" style="color:var(--blue);text-decoration:none;">台账 →</a></div>
+    <div class="stat-val">{{ daily_count }} 份日复盘</div>
+    <div class="stat-meta">回测样本 {{ backtest_count }} 条 · 盘前 {{ latest_premarket or "—" }} · 周报 {{ latest_weekly or "—" }}</div>
+  </div>
+</div>
+
+<section class="card">
+  <h2>历史日复盘归档（SSOT）<span class="hint">点击日期直接进入交互式日复盘看板</span></h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr><th>交易日</th><th>大盘环境</th><th>SPY 1D</th><th>QQQ 1D</th><th>VIX</th><th>&gt;20EMA宽度</th><th>T1 核心主线</th><th>结论摘要</th></tr>
+      </thead>
+      <tbody>
+        {% for row in history_rows %}
+        <tr>
+          <td><a href="/daily?date={{ row.date }}" style="color:var(--blue);font-weight:700;text-decoration:none;">{{ row.date }}</a></td>
+          <td>
+            <span class="badge {% if row.status == 'GREEN' %}badge-green{% elif row.status == 'RED' %}badge-red{% else %}badge-amber{% endif %}">{{ row.label }}</span>
+          </td>
+          <td>{{ row.spy1d|pct }}</td>
+          <td>{{ row.qqq1d|pct }}</td>
+          <td>{{ "%.2f"|format(row.vix) if row.vix is not none else "—" }}</td>
+          <td>{{ "%.1f%%"|format(row.breadth20) if row.breadth20 is not none else "—" }}</td>
+          <td>{{ row.t1 }}</td>
+          <td class="wrap">{{ row.summary }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="muted">暂无日复盘归档（data/daily/*.json）</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>美股周末深度复盘 &amp; 下周事件地图</h1>
+    <div class="subtitle">数据源：<code>data/weekly/YYYY-MM-DD.json</code>（周线 RS、主线轮动、错失牛股归因与财报日历）</div>
+  </div>
+  <div class="hdr-right">
+    <button id="btnWkRefresh" class="btn" type="button" onclick="refreshWeekly()">🔄 在线刷新周复盘</button>
+    {% if all_dates %}
+    <select class="sel" onchange="if(this.value)location.href='/weekly?date='+encodeURIComponent(this.value)">
+      {% for d in all_dates %}
+      <option value="{{ d }}" {% if d == selected_date %}selected{% endif %}>{{ d }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </div>
+</header>
+
+{% if not doc %}
+<section class="card">
+  <h2>暂无周复盘归档</h2>
+  <p class="empty-box">运行 <code>.venv/bin/python .agents/skills/us-weekly-review/scripts/weekly_scan.py --save</code> 或在对话中触发「美股周复盘」，即可生成 <code>data/weekly/YYYY-MM-DD.json</code> 并在此展示。</p>
+</section>
+{% else %}
+{% if doc.summary %}
+<div class="callout callout-info" style="margin-bottom:16px;">
+  <div class="callout-title">本周核心结论 · {{ selected_date }}</div>
+  <div class="callout-body">{{ doc.summary }}</div>
+</div>
+{% endif %}
+
+{% if doc.benchmarks %}
+<div class="stats-grid">
+  {% for b in doc.benchmarks %}
+  <div class="stat-card">
+    <div class="stat-top"><span class="stat-label">{{ b.symbol }}</span><span class="stat-sub">周线结构</span></div>
+    <div class="stat-val">{{ "%.2f"|format(b.close) }} <span class="stat-delta">{{ b.pct5d|pct }}</span></div>
+    <div class="stat-meta">20D {{ b.pct20d|pct }} · {{ b.trend or "" }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <h2>本周主线强弱排名</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>题材</th><th>5D 均涨</th><th>20D 均涨</th><th>&gt;20E</th><th>领涨代表</th></tr></thead>
+        <tbody>
+          {% for t in doc.themes or [] %}
+          <tr>
+            <td><b>{{ t.theme }}</b></td>
+            <td>{{ t.avg5dPct|pct }}</td>
+            <td>{{ t.avg20dPct|pct }}</td>
+            <td>{{ "%.0f%%"|format(t.above20Pct) if t.above20Pct is not none else "—" }}</td>
+            <td>{% for s in t.leaders or [] %}<span class="ticker" data-sym="{{ s|clean_sym }}">{{ s }}</span>{% endfor %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="muted">无</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>本周错过的 Top 牛股归因</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>5D 涨幅</th><th>是否入 Focus</th><th>归因备注</th></tr></thead>
+        <tbody>
+          {% for m in doc.missedWinners or [] %}
+          <tr>
+            <td><span class="ticker" data-sym="{{ m.symbol|clean_sym }}">{{ m.symbol }}</span></td>
+            <td>{{ m.pct5d|pct }}</td>
+            <td>{% if m.inFocus %}<span class="badge badge-green">已捕获</span>{% else %}<span class="badge badge-amber">漏掉</span>{% endif %}</td>
+            <td class="wrap">{{ m.note or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="muted">无</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <h2>下周重点财报 &amp; 宏观事件地图</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>日期</th><th>类型 / 代码</th><th>事件 / 题材</th><th>影响提示</th></tr></thead>
+      <tbody>
+        {% for ev in doc.events or [] %}
+        <tr>
+          <td><b>{{ ev.date }}</b></td>
+          <td>{% if ev.symbol %}<span class="ticker" data-sym="{{ ev.symbol|clean_sym }}">{{ ev.symbol }}</span>{% else %}<span class="badge badge-blue">{{ ev.kind or "宏观" }}</span>{% endif %}</td>
+          <td>{{ ev.title or ev.theme or "—" }}</td>
+          <td class="wrap">{{ ev.note or "—" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="muted">无</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function refreshWeekly() {
+  var btn = document.getElementById('btnWkRefresh');
+  btn.disabled = true;
+  btn.textContent = '扫描中...';
+  fetch('/api/weekly/refresh', {method: 'POST'})
+    .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+    .then(function(res){
+      if (res.ok) { location.href = '/weekly?date=' + encodeURIComponent(res.j.date); }
+      else { window.usstockToast('刷新失败：' + (res.j.error || '未知错误')); btn.disabled = false; btn.textContent = '🔄 在线刷新周复盘'; }
+    });
+}
+</script>
+{% endblock %}

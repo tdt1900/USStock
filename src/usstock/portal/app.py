@@ -1,0 +1,223 @@
+"""FastAPI application factory for USStock Web Portal."""
+
+from __future__ import annotations
+
+import urllib.parse
+from datetime import datetime
+from typing import Any
+
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+
+from usstock.core.secrets_store import EDITABLE_SECRET_KEYS, update_secrets
+from usstock.domain.journal import import_journal_csv_text, load_journal_lots, save_journal_lots
+from usstock.domain.positions import load_positions_config, save_positions_config
+from usstock.domain.tos import merge_tos_into_positions, parse_tos_statement_text
+from usstock.portal import auth, routes_api, views
+
+_AUTH_EXEMPT_PATHS = frozenset({"/healthz", "/login", "/logout"})
+
+
+def _register_auth_routes(app: FastAPI) -> None:
+    @app.get("/healthz")
+    def healthz() -> dict[str, Any]:
+        _, dates = views.load_daily_doc()
+        return {"status": "ok", "service": "usstock-portal", "dailyCount": len(dates), "latestDaily": dates[0] if dates else None}
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_get(request: Request, next: str = Query(default="/")) -> Response:
+        token = auth.expected_token()
+        if not token or auth.is_authenticated(request, token):
+            return RedirectResponse(auth.safe_next_url(next), status_code=303)
+        return auth.render_login_page(next_url=next)
+
+    @app.post("/login")
+    def login_post(request: Request, token: str = Form(default=""), next: str = Form(default="/")) -> Response:
+        expected = auth.expected_token()
+        if not expected:
+            return RedirectResponse(auth.safe_next_url(next), status_code=303)
+        ip = auth.client_ip_of(request)
+        if not auth.check_login_rate_limit(ip):
+            return auth.render_login_page(next_url=next, error="失败次数过多，请 60 秒后重试。", status_code=429)
+        if auth.verify_token_value(token, expected):
+            auth.clear_login_failures(ip)
+            resp = RedirectResponse(auth.safe_next_url(next), status_code=303)
+            auth.set_session_cookie(resp, expected, request)
+            return resp
+        auth.record_login_failure(ip)
+        return auth.render_login_page(next_url=next, error="访问口令错误，请重试。", status_code=401)
+
+    @app.post("/logout")
+    @app.get("/logout")
+    def logout() -> Response:
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(auth.SESSION_COOKIE, path="/")
+        return resp
+
+
+def _register_page_routes(app: FastAPI) -> None:
+    @app.get("/", response_class=HTMLResponse)
+    def home_page() -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/home.html", views.build_home_context(auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/daily", response_class=HTMLResponse)
+    def daily_page(date: str | None = Query(default=None)) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/daily.html", views.build_daily_context(date=date, auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/positions", response_class=HTMLResponse)
+    def positions_page(flash: str = Query(default="")) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/positions.html", views.build_positions_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
+
+    @app.get("/premarket", response_class=HTMLResponse)
+    def premarket_page(date: str | None = Query(default=None)) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/premarket.html", views.build_premarket_context(date=date, auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/weekly", response_class=HTMLResponse)
+    def weekly_page(date: str | None = Query(default=None)) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/weekly.html", views.build_weekly_context(date=date, auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/universe", response_class=HTMLResponse)
+    def universe_page() -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/universe.html", views.build_universe_context(auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/backtest", response_class=HTMLResponse)
+    def backtest_page() -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/backtest.html", views.build_backtest_context(auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/journal", response_class=HTMLResponse)
+    def journal_page(flash: str = Query(default="")) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/journal.html", views.build_journal_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
+
+    @app.get("/health", response_class=HTMLResponse)
+    def health_page() -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/health.html", views.build_health_context(auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(flash: str = Query(default="")) -> HTMLResponse:
+        return HTMLResponse(views.render_page("portal/settings.html", views.build_settings_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
+
+
+def _register_form_routes(app: FastAPI) -> None:
+    @app.post("/positions/config")
+    def positions_update_config(
+        accountEquity: float = Form(...), defaultRiskPct: float = Form(...),
+        maxOpenHeatPct: float = Form(...), maxSinglePosPct: float = Form(...), lockProfitR: float = Form(...),
+    ) -> Response:
+        cfg = load_positions_config()
+        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+        cfg["accountEquity"] = round(max(100.0, accountEquity), 2)
+        cfg["defaultRiskPct"] = round(max(0.1, min(5.0, defaultRiskPct)), 2)
+        cfg["maxOpenHeatPct"] = round(max(0.5, min(15.0, maxOpenHeatPct)), 2)
+        cfg["maxSinglePosPct"] = round(max(5.0, min(100.0, maxSinglePosPct)), 2)
+        cfg["lockProfitR"] = round(max(1.0, min(5.0, lockProfitR)), 2)
+        save_positions_config(cfg)
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote('风控参数已保存')}", status_code=303)
+
+    @app.post("/positions/add")
+    def positions_add(
+        symbol: str = Form(...), shares: float = Form(...), entryPrice: float = Form(...),
+        stopPrice: float = Form(...), note: str = Form(default=""),
+    ) -> Response:
+        sym = symbol.strip().upper()
+        if not sym or shares <= 0 or entryPrice <= 0:
+            return RedirectResponse(f"/positions?flash={urllib.parse.quote('参数无效')}", status_code=303)
+        cfg = load_positions_config()
+        positions = list(cfg.get("positions") or [])
+        for p in positions:
+            if str(p.get("symbol", "")).upper() == sym:
+                p.update({"shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
+                break
+        else:
+            positions.append({"symbol": sym, "shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
+        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+        cfg["positions"] = positions
+        save_positions_config(cfg)
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote(f'已保存持仓 {sym}')}", status_code=303)
+
+    @app.post("/positions/delete")
+    def positions_delete(symbol: str = Form(...)) -> Response:
+        sym = symbol.strip().upper()
+        cfg = load_positions_config()
+        cfg["positions"] = [p for p in (cfg.get("positions") or []) if str(p.get("symbol", "")).upper() != sym]
+        cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+        save_positions_config(cfg)
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote(f'已移除持仓 {sym}')}", status_code=303)
+
+    @app.post("/positions/import-tos")
+    async def positions_import_tos(file: UploadFile = File(...)) -> Response:
+        text = (await file.read()).decode("utf-8-sig", errors="replace")
+        try:
+            parsed = parse_tos_statement_text(text)
+            merged, warnings = merge_tos_into_positions(load_positions_config(), parsed)
+            save_positions_config(merged)
+            msg = f"已从 ToS CSV 同步 {len(merged.get('positions', []))} 只持仓"
+            if warnings:
+                msg += f"（{len(warnings)} 条止损提示）"
+        except Exception as exc:
+            msg = f"导入失败：{exc}"
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote(msg)}", status_code=303)
+
+    @app.post("/journal/import-csv")
+    async def journal_import_csv(file: UploadFile = File(...)) -> Response:
+        text = (await file.read()).decode("utf-8-sig", errors="replace")
+        try:
+            cnt = import_journal_csv_text(text)
+            msg = f"已导入 {cnt} 条成交批次记录"
+        except Exception as exc:
+            msg = f"导入失败：{exc}"
+        return RedirectResponse(f"/journal?flash={urllib.parse.quote(msg)}", status_code=303)
+
+    @app.post("/journal/add")
+    def journal_add(
+        trade_id: str = Form(...), symbol: str = Form(...), entry_date: str = Form(...), exit_date: str = Form(...),
+        shares: float = Form(...), entry_price: float = Form(...), initial_stop: float = Form(...), exit_price: float = Form(...),
+        setup_type: str = Form(default="WedgePop"), market_regime: str = Form(default="GREEN"),
+    ) -> Response:
+        lots = load_journal_lots()
+        lots.append(
+            {
+                "trade_id": trade_id.strip(), "symbol": symbol.strip().upper(), "direction": "LONG",
+                "entry_date": entry_date, "exit_date": exit_date, "shares": shares,
+                "entry_price": entry_price, "initial_stop": initial_stop, "exit_price": exit_price,
+                "setup_type": setup_type, "market_regime": market_regime, "fees": 0.0,
+            }
+        )
+        save_journal_lots(lots)
+        return RedirectResponse(f"/journal?flash={urllib.parse.quote(f'已记账 {symbol.strip().upper()}')}", status_code=303)
+
+    @app.post("/settings/save")
+    async def settings_save(request: Request) -> Response:
+        form = await request.form()
+        updates = {k: str(form.get(k, "")) for k in EDITABLE_SECRET_KEYS if k in form}
+        update_secrets(updates)
+        return RedirectResponse(f"/settings?flash={urllib.parse.quote('设置已安全写入 data/secrets.json (0600)')}", status_code=303)
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="USStock Web Portal", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    @app.middleware("http")
+    async def auth_and_security_middleware(request: Request, call_next: Any) -> Response:
+        path = request.url.path
+        token = auth.expected_token()
+        if token and path not in _AUTH_EXEMPT_PATHS and not auth.is_authenticated(request, token):
+            if path.startswith("/api/"):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
+            qs = f"?{request.url.query}" if request.url.query else ""
+            nxt = urllib.parse.quote(auth.safe_next_url(f"{path}{qs}"), safe="")
+            return RedirectResponse(f"/login?next={nxt}", status_code=303)
+        if request.method == "POST" and not auth.verify_same_origin(request):
+            return JSONResponse({"error": "cross-origin POST rejected"}, status_code=403)
+        resp: Response = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        return resp
+
+    _register_auth_routes(app)
+    _register_page_routes(app)
+    _register_form_routes(app)
+    app.include_router(routes_api.router)
+    return app

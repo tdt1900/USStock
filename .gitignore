@@ -1,12 +1,18 @@
 # Virtual environment & Python caches
 .venv/
+.env
 __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 
-# Local market data caches & transient previews
+# Local market data caches, runtime DB/secrets & deprecated offline reports
 data/cache/
+data/secrets.json
+data/usstock.db*
+data/.job_runner.lock
+reports/
 
 # OS & editor files
 .DS_Store

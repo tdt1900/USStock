@@ -1,0 +1,45 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>作业健康与运行审计（SQLite Audit）</h1>
+    <div class="subtitle">数据源：<code>data/usstock.db</code>（<code>job_runs</code> 表）· 监控 VPS 无人值守盘前/盘后/周报任务执行状态</div>
+  </div>
+</header>
+
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-label">近 30 次异常作业</div><div class="stat-val {{ 'neg' if failed_count > 0 else 'pos' }}">{{ failed_count }}</div></div>
+  <div class="stat-card"><div class="stat-label">日复盘归档</div><div class="stat-val">{{ daily_count }} 份</div></div>
+  <div class="stat-card"><div class="stat-label">盘前快照归档</div><div class="stat-val">{{ premarket_count }} 份</div></div>
+  <div class="stat-card"><div class="stat-label">周复盘归档</div><div class="stat-val">{{ weekly_count }} 份</div></div>
+</div>
+
+<section class="card">
+  <h2>最近作业执行记录</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>#</th><th>作业</th><th>交易日</th><th>状态</th><th>开始时间</th><th>耗时</th><th>摘要 / 错误</th></tr></thead>
+      <tbody>
+        {% for r in runs %}
+        <tr>
+          <td class="muted">{{ r.id }}</td>
+          <td><b>{{ r.job }}</b></td>
+          <td>{{ r.trade_date }}</td>
+          <td>
+            {% if r.status == 'success' %}<span class="badge badge-green">成功</span>
+            {% elif r.status == 'skipped' %}<span class="badge badge-gray">跳过</span>
+            {% elif r.status == 'running' %}<span class="badge badge-blue">运行中</span>
+            {% else %}<span class="badge badge-red">失败</span>{% endif %}
+          </td>
+          <td>{{ r.started_at }}</td>
+          <td>{{ ("%.1fs"|format(r.duration_sec)) if r.duration_sec is not none else "—" }}</td>
+          <td class="wrap">{{ r.summary or "" }}{% if r.error %}<div class="warn-line">{{ r.error }}</div>{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">暂无定时作业记录（可通过 <code>python3 scripts/job_runner.py run premarket</code> 或 VPS systemd timer 触发）。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
