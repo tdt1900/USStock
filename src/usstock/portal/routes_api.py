@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Query
@@ -12,10 +14,13 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from usstock.core.db import recent_job_runs
 from usstock.core.io import BACKTEST_DIR, DATA_DIR, read_json
 from usstock.core.notify import send_webhook
+from usstock.domain.battle import generate_battle_plan, load_battle_plan, refresh_battle_live
+from usstock.domain.broker import list_broker_adapters
 from usstock.domain.deep_dive import analyze_ticker
 from usstock.domain.positions import evaluate_portfolio, load_positions_config
 from usstock.domain.premarket import run_premarket_scan
 from usstock.domain.weekly import run_weekly_scan
+from usstock.market.earnings import fetch_earnings_days_map
 from usstock.market.quotes import fetch_ohlcv_batch
 from usstock.portal import views
 
@@ -24,6 +29,33 @@ router = APIRouter()
 _EVAL_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _EVAL_LOCK = threading.Lock()
 _SCAN_LOCK = threading.Lock()
+_BG_LOCK = threading.Lock()
+_BG_TASKS: dict[str, dict[str, Any]] = {}
+
+
+def _launch_bg_task(name: str, fn: Callable[[], dict[str, Any]]) -> JSONResponse:
+    if not _SCAN_LOCK.acquire(blocking=False):
+        return JSONResponse({"error": "已有扫描任务正在运行，请稍候重试"}, status_code=409)
+    tid = uuid.uuid4().hex[:12]
+    with _BG_LOCK:
+        _BG_TASKS[tid] = {"id": tid, "name": name, "status": "running", "result": None, "error": None}
+        if len(_BG_TASKS) > 40:
+            for old_k in list(_BG_TASKS.keys())[:-20]:
+                _BG_TASKS.pop(old_k, None)
+
+    def _worker() -> None:
+        try:
+            res = fn()
+            with _BG_LOCK:
+                _BG_TASKS[tid].update({"status": "done", "result": res})
+        except Exception as exc:
+            with _BG_LOCK:
+                _BG_TASKS[tid].update({"status": "failed", "error": str(exc)})
+        finally:
+            _SCAN_LOCK.release()
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return JSONResponse({"ok": True, "async": True, "taskId": tid}, status_code=202)
 
 
 def invalidate_eval_cache() -> None:
@@ -63,7 +95,8 @@ def api_positions_evaluate(force: bool = Query(default=False)) -> JSONResponse:
             return JSONResponse({"error": "SPY benchmark unavailable"}, status_code=503)
         latest_doc, _ = views.load_daily_doc()
         regime_status = str(((latest_doc or {}).get("regime") or {}).get("status") or "YELLOW")
-        report = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status=regime_status)
+        e_map = fetch_earnings_days_map(pos_syms, use_cache=not force)
+        report = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status=regime_status, earnings_days_map=e_map)
         with _EVAL_LOCK:
             _EVAL_CACHE["ts"] = time.monotonic()
             _EVAL_CACHE["data"] = report
@@ -80,6 +113,7 @@ def api_deep_dive(
     risk: float | None = Query(default=None),
     equity: float | None = Query(default=None),
     fast: bool = Query(default=False),
+    ignore_gates: bool = Query(default=False),
 ) -> JSONResponse:
     try:
         data = analyze_ticker(
@@ -89,6 +123,7 @@ def api_deep_dive(
             risk_pct=risk,
             equity=equity,
             include_intraday=not fast,
+            ignore_gates=ignore_gates,
         )
         return JSONResponse(data)
     except ValueError as exc:
@@ -97,13 +132,27 @@ def api_deep_dive(
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+@router.get("/api/tasks/{task_id}")
+def api_task_status(task_id: str) -> JSONResponse:
+    with _BG_LOCK:
+        info = _BG_TASKS.get(task_id)
+    if not info:
+        return JSONResponse({"error": "task not found"}, status_code=404)
+    return JSONResponse(info)
+
+
 @router.post("/api/premarket/refresh")
-def api_premarket_refresh() -> JSONResponse:
+def api_premarket_refresh(async_mode: bool = Query(default=False)) -> JSONResponse:
+    def _run() -> dict[str, Any]:
+        doc = run_premarket_scan(save=True)
+        return {"ok": True, "date": doc["date"], "epCount": len(doc.get("epRadar", []))}
+
+    if async_mode:
+        return _launch_bg_task("premarket_refresh", _run)
     if not _SCAN_LOCK.acquire(blocking=False):
         return JSONResponse({"error": "已有扫描任务正在运行，请稍候重试"}, status_code=409)
     try:
-        doc = run_premarket_scan(save=True)
-        return JSONResponse({"ok": True, "date": doc["date"], "epCount": len(doc.get("epRadar", []))})
+        return JSONResponse(_run())
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
     finally:
@@ -111,16 +160,59 @@ def api_premarket_refresh() -> JSONResponse:
 
 
 @router.post("/api/weekly/refresh")
-def api_weekly_refresh(with_earnings: bool = Query(default=False)) -> JSONResponse:
+def api_weekly_refresh(with_earnings: bool = Query(default=False), async_mode: bool = Query(default=False)) -> JSONResponse:
+    def _run() -> dict[str, Any]:
+        doc = run_weekly_scan(with_earnings=with_earnings, save=True)
+        return {"ok": True, "date": doc["date"]}
+
+    if async_mode:
+        return _launch_bg_task("weekly_refresh", _run)
     if not _SCAN_LOCK.acquire(blocking=False):
         return JSONResponse({"error": "已有扫描任务正在运行，请稍候重试"}, status_code=409)
     try:
-        doc = run_weekly_scan(with_earnings=with_earnings, save=True)
-        return JSONResponse({"ok": True, "date": doc["date"]})
+        return JSONResponse(_run())
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
     finally:
         _SCAN_LOCK.release()
+
+
+@router.get("/api/battle")
+def api_battle(date: str | None = Query(default=None)) -> JSONResponse:
+    doc, dates = load_battle_plan(date)
+    return JSONResponse({"dates": dates, "data": doc, "brokers": list_broker_adapters()})
+
+
+@router.post("/api/battle/generate")
+def api_battle_generate(check_earnings: bool = Query(default=True), async_mode: bool = Query(default=False)) -> JSONResponse:
+    def _run() -> dict[str, Any]:
+        doc = generate_battle_plan(use_cache=True, check_earnings=check_earnings, save=True)
+        return {"ok": True, "date": doc["date"], "mode": doc["mode"], "picksCount": len(doc.get("picks", []))}
+
+    if async_mode:
+        return _launch_bg_task("battle_generate", _run)
+    if not _SCAN_LOCK.acquire(blocking=False):
+        return JSONResponse({"error": "已有扫描任务正在运行，请稍候重试"}, status_code=409)
+    try:
+        return JSONResponse(_run())
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    finally:
+        _SCAN_LOCK.release()
+
+
+@router.post("/api/battle/refresh")
+def api_battle_refresh(date: str | None = Query(default=None)) -> JSONResponse:
+    try:
+        doc, new_alerts = refresh_battle_live(date, save=True)
+        return JSONResponse({"ok": True, "date": doc["date"], "refreshedAt": doc.get("refreshedAt"), "newAlerts": new_alerts, "data": doc})
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@router.get("/api/brokers")
+def api_brokers() -> JSONResponse:
+    return JSONResponse({"brokers": list_broker_adapters()})
 
 
 @router.get("/api/universe")

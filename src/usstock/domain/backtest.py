@@ -47,6 +47,43 @@ def _simulate_path(
     return stop_hit, free_roll, realized_r, mfe_r
 
 
+def _resolve_order_entry(
+    future: pd.DataFrame,
+    entry_close: float,
+    stop_price: float | None,
+    tos_order: dict[str, Any] | None,
+    slippage_bps: float,
+) -> tuple[bool, float, int, str]:
+    """Simulate T+1..T+3 order trigger fill (BREAKOUT_STP_LMT / PULLBACK_LIMIT) with limitCap & slippage."""
+    slip = 1.0 + max(0.0, slippage_bps) / 10000.0
+    if not isinstance(tos_order, dict):
+        return True, round(entry_close * slip, 4), 0, ""
+    mode = str(tos_order.get("orderMode") or "")
+    trigger = tos_order.get("entryTrigger")
+    limit_cap = tos_order.get("limitCap") or trigger
+    if mode not in ("BREAKOUT_STP_LMT", "PULLBACK_LIMIT") or not isinstance(trigger, (int, float)) or trigger <= 0:
+        return True, round(entry_close * slip, 4), 0, ""
+
+    cap = float(limit_cap)
+    trig = float(trigger)
+    for idx in range(min(3, len(future))):
+        bar = future.iloc[idx]
+        b_open, b_hi, b_lo = float(bar["Open"]), float(bar["High"]), float(bar["Low"])
+        if mode == "BREAKOUT_STP_LMT":
+            if b_open > cap:
+                return False, entry_close, idx, "unfilled_gap_chase"
+            if b_hi >= trig:
+                fill_p = min(cap, max(b_open, trig) * slip)
+                return True, round(fill_p, 4), idx, ""
+        else:
+            if stop_price and b_lo <= stop_price and b_open > trig:
+                return False, entry_close, idx, "unfilled_stop_broken"
+            if b_lo <= trig:
+                fill_p = min(b_open, trig)
+                return True, round(fill_p, 4), idx, ""
+    return False, entry_close, 0, "unfilled_not_triggered"
+
+
 def evaluate_ticker_window(
     df: pd.DataFrame,
     spy_df: pd.DataFrame,
@@ -54,8 +91,10 @@ def evaluate_ticker_window(
     entry_close: float,
     stop_price: float | None,
     lock_r: float = 2.0,
+    tos_order: dict[str, Any] | None = None,
+    slippage_bps: float = 10.0,
 ) -> dict[str, Any]:
-    """Evaluate T+3, T+5, T+10 windows + bar-by-bar Stop & +2.0R Free-Roll simulation."""
+    """Evaluate T+3, T+5, T+10 windows + order-level trigger fill, slippage, Stop & +2.0R Free-Roll."""
     rev_ts = pd.Timestamp(review_date)
     future = df[df.index > rev_ts]
     spy_future = spy_df[spy_df.index > rev_ts]
@@ -66,32 +105,39 @@ def evaluate_ticker_window(
     if elapsed == 0:
         return {
             "elapsed_days": 0, "horizon": "待验证",
+            "filled": None, "fill_price": None, "unfilled_reason": "",
             "ret_1d": None, "ret_3d": None, "ret_5d": None, "ret_10d": None,
             "excess_latest": None, "mfe_pct": None, "mae_pct": None, "mfe_r": None,
             "stop_hit": None, "free_roll_unlocked": None, "realized_r": None, "latest_ret": None,
         }
 
+    filled, eff_entry, fill_idx, unfilled_reason = _resolve_order_entry(
+        future, entry_close, stop_price, tos_order, slippage_bps
+    )
+
     def _ret_at(n: int) -> float | None:
         if elapsed < n:
             return None
-        return round((float(future["Close"].iloc[n - 1]) / entry_close - 1.0) * 100.0, 2)
+        return round((float(future["Close"].iloc[n - 1]) / eff_entry - 1.0) * 100.0, 2)
 
     ret_1d, ret_3d, ret_5d, ret_10d = _ret_at(1), _ret_at(3), _ret_at(5), _ret_at(10)
     win_n = min(10, elapsed)
-    win_df = future.iloc[:win_n]
-    mfe_pct = round((float(win_df["High"].max()) / entry_close - 1.0) * 100.0, 2)
-    mae_pct = round((float(win_df["Low"].min()) / entry_close - 1.0) * 100.0, 2)
+    win_df = future.iloc[fill_idx:win_n] if filled else future.iloc[:win_n]
+    mfe_pct = round((float(win_df["High"].max()) / eff_entry - 1.0) * 100.0, 2)
+    mae_pct = round((float(win_df["Low"].min()) / eff_entry - 1.0) * 100.0, 2)
 
     stop_hit: bool | None = None
     free_roll: bool | None = None
     realized_r: float | None = None
     mfe_r: float | None = None
-    if stop_price is not None and entry_close > stop_price:
-        stop_hit, free_roll, realized_r, mfe_r = _simulate_path(win_df, entry_close, stop_price, lock_r)
+    if filled and stop_price is not None and eff_entry > stop_price:
+        stop_hit, free_roll, realized_r, mfe_r = _simulate_path(win_df, eff_entry, stop_price, lock_r)
 
     raw_latest = ret_10d if ret_10d is not None else (ret_5d if ret_5d is not None else (ret_3d if ret_3d is not None else ret_1d))
-    if stop_hit and stop_price is not None and realized_r is not None:
-        latest_ret = round(realized_r * ((entry_close - stop_price) / entry_close * 100.0), 2)
+    if not filled:
+        latest_ret = 0.0
+    elif stop_hit and stop_price is not None and realized_r is not None:
+        latest_ret = round(realized_r * ((eff_entry - stop_price) / eff_entry * 100.0), 2)
     else:
         latest_ret = raw_latest
 
@@ -103,6 +149,7 @@ def evaluate_ticker_window(
 
     return {
         "elapsed_days": elapsed, "horizon": horizon,
+        "filled": filled, "fill_price": round(eff_entry, 2) if filled else None, "unfilled_reason": unfilled_reason,
         "ret_1d": ret_1d, "ret_3d": ret_3d, "ret_5d": ret_5d, "ret_10d": ret_10d,
         "excess_latest": excess_latest, "mfe_pct": mfe_pct, "mae_pct": mae_pct, "mfe_r": mfe_r,
         "stop_hit": stop_hit, "free_roll_unlocked": free_roll, "realized_r": realized_r, "latest_ret": latest_ret,
@@ -160,7 +207,9 @@ def run_backtest_eval(*, use_cache: bool = True) -> dict[str, Any]:
             df = ohlcv.get(sym)
             if df is None or df.empty:
                 continue
-            metrics = evaluate_ticker_window(df, spy_df, rev_date, float(item["close"]), item.get("stopPrice"))
+            metrics = evaluate_ticker_window(
+                df, spy_df, rev_date, float(item["close"]), item.get("stopPrice"), tos_order=item.get("tosOrder")
+            )
             rec = {
                 "review_date": rev_date,
                 "regime": regime,

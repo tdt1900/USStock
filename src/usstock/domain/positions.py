@@ -22,6 +22,7 @@ def default_positions_config() -> dict[str, Any]:
         "accountEquity": 100000.0,
         "defaultRiskPct": 0.85,
         "maxOpenHeatPct": 3.0,
+        "maxThemeHeatPct": 1.5,
         "maxSinglePosPct": 30.0,
         "lockProfitR": 2.0,
         "positions": [],
@@ -148,6 +149,7 @@ def evaluate_portfolio(
     equity = float(pos_cfg.get("accountEquity", 100000.0))
     default_risk_pct = float(pos_cfg.get("defaultRiskPct", 0.85))
     max_heat_pct = float(pos_cfg.get("maxOpenHeatPct", 3.0))
+    max_theme_heat_pct = float(pos_cfg.get("maxThemeHeatPct", 1.5))
     max_single_pct = float(pos_cfg.get("maxSinglePosPct", 30.0))
     lock_r = float(pos_cfg.get("lockProfitR", 2.0))
 
@@ -160,6 +162,7 @@ def evaluate_portfolio(
     total_mkt_val, total_open_risk = 0.0, 0.0
     risk_free_cnt, at_risk_cnt = 0, 0
     held_themes: list[str] = []
+    theme_risk_dollars: dict[str, float] = {}
 
     for item in pos_cfg.get("positions", []):
         sym = str(item["symbol"]).upper().strip()
@@ -205,6 +208,9 @@ def evaluate_portfolio(
         )
         sym_themes = themes_map.get(sym, [])
         held_themes.extend(sym_themes)
+        if not is_free and open_risk_dollars > 0 and sym_themes:
+            primary_th = sym_themes[0]
+            theme_risk_dollars[primary_th] = theme_risk_dollars.get(primary_th, 0.0) + open_risk_dollars
         evaluated.append(
             {
                 "symbol": sym,
@@ -231,6 +237,11 @@ def evaluate_portfolio(
 
     open_heat_pct = round((total_open_risk / equity * 100.0) if equity > 0 else 0.0, 2)
     rem_heat_pct = round(max(0.0, max_heat_pct - open_heat_pct), 2)
+    theme_heat_map = {
+        th: round((dollars / equity * 100.0) if equity > 0 else 0.0, 2)
+        for th, dollars in sorted(theme_risk_dollars.items())
+    }
+    blocked_themes = sorted(th for th, hp in theme_heat_map.items() if hp >= max_theme_heat_pct)
     can_open_new = (regime_status != "RED") and (rem_heat_pct >= 0.35)
     if regime_status == "RED":
         gate_note = "🔴 大盘红灯防守期：禁止新开多头有风险仓位，仅管理现有持仓或空仓观望。"
@@ -246,6 +257,7 @@ def evaluate_portfolio(
             "accountEquity": round(equity, 2),
             "defaultRiskPct": default_risk_pct,
             "maxOpenHeatPct": max_heat_pct,
+            "maxThemeHeatPct": max_theme_heat_pct,
             "maxSinglePosPct": max_single_pct,
             "lockProfitR": lock_r,
             "positionCount": len(evaluated),
@@ -258,6 +270,8 @@ def evaluate_portfolio(
             "canOpenNew": can_open_new,
             "gateNote": gate_note,
             "heldThemes": sorted(set(held_themes)),
+            "themeHeatMap": theme_heat_map,
+            "blockedThemes": blocked_themes,
         },
         "positions": evaluated,
     }

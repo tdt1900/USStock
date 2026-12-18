@@ -22,7 +22,7 @@ def main() -> None:
         print(f"  {line}")
 
     if args.notify and doc.get("alerts"):
-        portal_url = (os.environ.get("USSTOCK_PORTAL_URL") or "https://23.94.70.80:8444").rstrip("/")
+        portal_url = (os.environ.get("USSTOCK_PORTAL_URL") or "http://127.0.0.1:8766").rstrip("/")
         body = "\n".join(doc["alerts"]) + f"\n查看详情：{portal_url}/premarket?date={doc['date']}"
         sent = send_webhook(f"USStock 盘前风控与 EP 雷达 ({doc['date']})", body)
         print(f"[NOTIFY] Feishu sent={sent}")

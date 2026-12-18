@@ -95,12 +95,19 @@ def verify_same_origin(request: Request) -> bool:
     host = (request.headers.get("host") or "").strip().lower()
     if not host:
         return True
+    has_origin_or_ref = False
     for hdr in ("origin", "referer"):
         val = (request.headers.get(hdr) or "").strip()
         if val:
+            has_origin_or_ref = True
             parsed = urllib.parse.urlsplit(val)
             if parsed.netloc and parsed.netloc.lower() != host:
                 return False
+    # Reject cookie-authenticated browser POSTs that strip both Origin and Referer
+    if not has_origin_or_ref and request.cookies.get(SESSION_COOKIE):
+        auth_hdr = (request.headers.get("authorization") or "").strip()
+        if not auth_hdr and not request.headers.get("x-portal-token"):
+            return False
     return True
 
 

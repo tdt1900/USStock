@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # USStock v1.0 VPS 幂等部署与回滚脚本（systemd + .venv + Caddy + timers，与 fuppan :8443 共存）
 # 用法:
-#   bash deploy/deploy-vps.sh --host 23.94.70.80 [--sync-data] [--force-positions] [--dry-run]
-#   bash deploy/deploy-vps.sh --host 23.94.70.80 --rollback [--dry-run]
+#   bash deploy/deploy-vps.sh --host <YOUR_VPS_HOST> [--sync-data] [--force-positions] [--dry-run]
+#   bash deploy/deploy-vps.sh --host <YOUR_VPS_HOST> --rollback [--dry-run]
 
 set -euo pipefail
 
-HOST="${USSTOCK_VPS_HOST:-23.94.70.80}"
+HOST="${USSTOCK_VPS_HOST:-}"
 DRY_RUN=0
 ROLLBACK=0
 SYNC_DATA=0
@@ -23,6 +23,8 @@ while [ $# -gt 0 ]; do
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
+
+[ -n "$HOST" ] || { echo "[ERROR] 请通过 --host <IP/DOMAIN> 或环境变量 USSTOCK_VPS_HOST 指定目标主机" >&2; exit 2; }
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -91,6 +93,7 @@ RSYNC_ARGS=(
   --exclude=data/*.lock
   --exclude=data/**/*.lock
   --exclude=data/journal/trades.json
+  --exclude=data/battle/
   --exclude=data/premarket/
   --exclude=data/weekly/
   --exclude=data/backtest/
@@ -106,7 +109,7 @@ fi
 run_cmd rsync "${RSYNC_ARGS[@]}" "${REPO_ROOT}/" "root@${HOST}:/opt/usstock/"
 
 echo "[usstock-deploy] 3/4 更新远端 .venv、systemd 服务/定时器与 Caddy (:8444)..."
-run_cmd ssh "root@${HOST}" 'set -euo pipefail
+run_cmd ssh "root@${HOST}" "HOST='${HOST}'" 'set -euo pipefail
   cd /opt/usstock
   [ -x .venv/bin/python3 ] || python3 -m venv .venv
   .venv/bin/pip install -q --upgrade pip setuptools wheel
@@ -116,7 +119,7 @@ run_cmd ssh "root@${HOST}" 'set -euo pipefail
     TOKEN=""
     [ -f /opt/fuppan/.env ] && TOKEN=$(grep -E "^FUPPAN_PORTAL_TOKEN=" /opt/fuppan/.env | head -n 1 | cut -d= -f2- || true)
     [ -n "$TOKEN" ] || TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
-    printf "USSTOCK_PORTAL_TOKEN=%s\nUSSTOCK_PORTAL_URL=https://23.94.70.80:8444\n" "$TOKEN" > /opt/usstock/.env
+    printf "USSTOCK_PORTAL_TOKEN=%s\nUSSTOCK_PORTAL_URL=https://%s:8444\n" "$TOKEN" "$HOST" > /opt/usstock/.env
     chmod 600 /opt/usstock/.env
   fi
 
@@ -144,12 +147,12 @@ run_cmd ssh "root@${HOST}" 'set -euo pipefail
 '
 
 echo "[usstock-deploy] 4/4 /healthz 与 systemd timers 探活验证..."
-run_cmd ssh "root@${HOST}" 'set -euo pipefail
+run_cmd ssh "root@${HOST}" "HOST='${HOST}'" 'set -euo pipefail
   for _ in $(seq 1 20); do
     if curl -sf http://127.0.0.1:8766/healthz; then
       echo ""
       systemctl list-timers "usstock-*" --no-pager
-      echo "[OK] usstock-portal v1.0 部署成功 -> https://23.94.70.80:8444"
+      echo "[OK] usstock-portal v1.0 部署成功 -> https://${HOST}:8444"
       exit 0
     fi
     sleep 1

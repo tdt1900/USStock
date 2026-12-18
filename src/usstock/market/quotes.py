@@ -14,6 +14,26 @@ import yfinance as yf
 from usstock.core.io import CACHE_DIR
 from usstock.market.calendar import NY_TZ, get_us_session_cache_key
 
+INTRADAY_CACHE_TTL_SEC = 300.0
+
+
+def prune_old_cache(max_age_days: int = 7, *, cache_dir: Path | None = None) -> int:
+    """Delete stale .pkl and daily earnings_*.json cache files older than max_age_days."""
+    root = cache_dir or CACHE_DIR
+    if not root.exists():
+        return 0
+    cutoff = time_mod.time() - max(1, max_age_days) * 86400.0
+    removed = 0
+    for pattern in ("*.pkl", "earnings_*.json"):
+        for pf in root.glob(pattern):
+            try:
+                if pf.stat().st_mtime < cutoff:
+                    pf.unlink()
+                    removed += 1
+            except OSError:
+                continue
+    return removed
+
 
 def _normalize_single_df(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
@@ -45,10 +65,12 @@ def _download_with_retry(**kwargs: Any) -> pd.DataFrame:
     return last_df
 
 
-def _load_cache(cache_file: Path) -> dict[str, pd.DataFrame]:
+def _load_cache(cache_file: Path, *, max_age_sec: float | None = None) -> dict[str, pd.DataFrame]:
     if not cache_file.exists():
         return {}
     try:
+        if max_age_sec is not None and (time_mod.time() - cache_file.stat().st_mtime) > max_age_sec:
+            return {}
         with cache_file.open("rb") as fh:
             data = pickle.load(fh)
         return data if isinstance(data, dict) else {}
@@ -72,7 +94,8 @@ def fetch_ohlcv_batch(
     ny_session_str, phase = get_us_session_cache_key()
     cache_file = CACHE_DIR / f"{cache_tag}_{period}_{interval}_{ny_session_str}_{phase}.pkl"
 
-    cached = _load_cache(cache_file) if use_cache else {}
+    ttl = INTRADAY_CACHE_TTL_SEC if phase == "intraday" else None
+    cached = _load_cache(cache_file, max_age_sec=ttl) if use_cache else {}
     missing = [t for t in unique_tickers if t not in cached]
     if missing:
         raw = _download_with_retry(

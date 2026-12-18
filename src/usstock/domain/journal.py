@@ -224,3 +224,84 @@ def summarize_journal(lots: list[dict[str, Any]]) -> dict[str, Any]:
         "by_setup": _group("setup_type"),
         "by_regime": _group("market_regime"),
     }
+
+
+def _parse_exec_date(raw: str) -> str:
+    txt = str(raw or "").strip()
+    for fmt in ("%m/%d/%y %H:%M:%S", "%m/%d/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(txt, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return txt[:10] if len(txt) >= 10 else datetime.now().strftime("%Y-%m-%d")
+
+
+def reconcile_tos_fills_to_lots(
+    trade_fills: list[dict[str, Any]],
+    *,
+    market_regime: str = "UNKNOWN",
+    default_stop_pct: float = 0.035,
+    path: Path | None = None,
+) -> int:
+    """FIFO-match ToS BUY/SELL fills into closed swing lots and append deduplicated records to trades.json."""
+    if not trade_fills:
+        return 0
+    ordered = sorted(trade_fills, key=lambda r: _parse_exec_date(str(r.get("exec_time", ""))))
+    queues: dict[str, list[dict[str, Any]]] = {}
+    matched: list[dict[str, Any]] = []
+
+    for fill in ordered:
+        sym = str(fill.get("symbol", "")).upper().strip()
+        side = str(fill.get("side", "")).upper().strip()
+        qty = float(fill.get("qty") or 0)
+        price = float(fill.get("price") or 0)
+        dt = _parse_exec_date(str(fill.get("exec_time", "")))
+        if not sym or qty <= 0 or price <= 0:
+            continue
+        if side == "BUY":
+            queues.setdefault(sym, []).append({"date": dt, "qty": qty, "price": price})
+        elif side == "SELL":
+            rem = qty
+            q = queues.get(sym) or []
+            while rem > 1e-6 and q:
+                lot_in = q[0]
+                take = min(rem, lot_in["qty"])
+                entry_p = float(lot_in["price"])
+                matched.append(
+                    {
+                        "trade_id": f"TOS-{sym}-{lot_in['date']}",
+                        "symbol": sym,
+                        "direction": "LONG",
+                        "entry_date": lot_in["date"],
+                        "exit_date": dt,
+                        "shares": _fmt_shares(take),
+                        "entry_price": round(entry_p, 4),
+                        "initial_stop": round(entry_p * (1.0 - default_stop_pct), 2),
+                        "exit_price": round(price, 4),
+                        "setup_type": "ToS自动同步",
+                        "market_regime": market_regime,
+                        "fees": 0.0,
+                    }
+                )
+                lot_in["qty"] -= take
+                rem -= take
+                if lot_in["qty"] <= 1e-6:
+                    q.pop(0)
+
+    if not matched:
+        return 0
+    target = path or JOURNAL_PATH
+    with file_lock(target.with_suffix(".lock")):
+        existing = load_journal_lots(target)
+        seen = {_lot_dedup_key(lot) for lot in existing}
+        added = 0
+        for item in matched:
+            key = _lot_dedup_key(item)
+            if key in seen:
+                continue
+            seen.add(key)
+            existing.append(item)
+            added += 1
+        if added:
+            atomic_write_json(target, {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": existing})
+        return added

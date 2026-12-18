@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO_ROOT / "data"
 DAILY_DIR = DATA_DIR / "daily"
 PREMARKET_DIR = DATA_DIR / "premarket"
+BATTLE_DIR = DATA_DIR / "battle"
 WEEKLY_DIR = DATA_DIR / "weekly"
 BACKTEST_DIR = DATA_DIR / "backtest"
 JOURNAL_DIR = DATA_DIR / "journal"

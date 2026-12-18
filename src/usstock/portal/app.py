@@ -12,7 +12,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from usstock.core.secrets_store import EDITABLE_SECRET_KEYS, update_secrets
-from usstock.domain.journal import append_journal_lot, delete_journal_trade, import_journal_csv_text
+from usstock.domain.battle import mark_pick_filled, mark_pick_skipped
+from usstock.domain.journal import append_journal_lot, delete_journal_trade, import_journal_csv_text, reconcile_tos_fills_to_lots
 from usstock.domain.positions import mutate_positions_config
 from usstock.domain.tos import merge_tos_into_positions, parse_tos_statement_text
 from usstock.portal import auth, routes_api, views
@@ -61,6 +62,12 @@ def _register_page_routes(app: FastAPI) -> None:
     @app.get("/", response_class=HTMLResponse)
     def home_page() -> HTMLResponse:
         return HTMLResponse(views.render_page("portal/home.html", views.build_home_context(auth_enabled=bool(auth.expected_token()))))
+
+    @app.get("/battle", response_class=HTMLResponse)
+    def battle_page(date: str | None = Query(default=None), flash: str = Query(default="")) -> HTMLResponse:
+        return HTMLResponse(
+            views.render_page("portal/battle.html", views.build_battle_context(date=date, auth_enabled=bool(auth.expected_token()), flash=flash))
+        )
 
     @app.get("/daily", response_class=HTMLResponse)
     def daily_page(date: str | None = Query(default=None)) -> HTMLResponse:
@@ -137,13 +144,26 @@ def _register_position_form_routes(app: FastAPI) -> None:
 
         def _mutate(cfg: dict[str, Any]) -> None:
             positions = list(cfg.get("positions") or [])
+            today_str = datetime.now().strftime("%Y-%m-%d")
             for p in positions:
                 if str(p.get("symbol", "")).upper() == sym:
                     p.update({"shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
+                    p.setdefault("initialStop", stopPrice if stopPrice < entryPrice else round(entryPrice * 0.965, 2))
+                    p.setdefault("entryDate", today_str)
                     break
             else:
-                positions.append({"symbol": sym, "shares": shares, "entryPrice": entryPrice, "stopPrice": stopPrice, "note": note.strip()})
-            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+                positions.append(
+                    {
+                        "symbol": sym,
+                        "shares": shares,
+                        "entryPrice": entryPrice,
+                        "stopPrice": stopPrice,
+                        "initialStop": stopPrice if stopPrice < entryPrice else round(entryPrice * 0.965, 2),
+                        "entryDate": today_str,
+                        "note": note.strip(),
+                    }
+                )
+            cfg["updatedAt"] = today_str
             cfg["positions"] = positions
 
         mutate_positions_config(_mutate)
@@ -175,8 +195,13 @@ def _register_position_form_routes(app: FastAPI) -> None:
                 return len(merged.get("positions", [])), warnings
 
             count, warnings = mutate_positions_config(_mutate)
+            latest_doc, _ = views.load_daily_doc()
+            regime = str(((latest_doc or {}).get("regime") or {}).get("status") or "UNKNOWN")
+            journal_added = reconcile_tos_fills_to_lots(parsed.get("trade_fills") or [], market_regime=regime)
             routes_api.invalidate_eval_cache()
             msg = f"已从 ToS CSV 同步 {count} 只持仓"
+            if journal_added:
+                msg += f"，自动入账 {journal_added} 条已平仓记录"
             if warnings:
                 msg += f"（{len(warnings)} 条止损提示）"
         except Exception as exc:
@@ -234,6 +259,38 @@ def _register_journal_and_settings_routes(app: FastAPI) -> None:
         updates = {k: str(form.get(k, "")) for k in EDITABLE_SECRET_KEYS if k in form}
         update_secrets(updates)
         return RedirectResponse(f"/settings?flash={urllib.parse.quote('设置已安全保存')}", status_code=303)
+
+    @app.post("/battle/fill")
+    def battle_fill(
+        trade_date: str = Form(...),
+        symbol: str = Form(...),
+        fill_price: float = Form(...),
+        shares: float = Form(...),
+        stop_price: float = Form(...),
+        note: str = Form(default=""),
+    ) -> Response:
+        if not _all_finite(fill_price, shares, stop_price) or fill_price <= 0 or shares <= 0 or stop_price <= 0:
+            return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote('成交参数无效')}", status_code=303)
+        try:
+            mark_pick_filled(trade_date, symbol, fill_price=fill_price, shares=shares, stop_price=stop_price, note=note)
+            routes_api.invalidate_eval_cache()
+            msg = f"已确认成交 {symbol.strip().upper()} 并写入持仓台账"
+        except Exception as exc:
+            msg = f"操作失败：{exc}"
+        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote(msg)}", status_code=303)
+
+    @app.post("/battle/skip")
+    def battle_skip(
+        trade_date: str = Form(...),
+        symbol: str = Form(...),
+        reason: str = Form(default=""),
+    ) -> Response:
+        try:
+            mark_pick_skipped(trade_date, symbol, reason=reason)
+            msg = f"已将 {symbol.strip().upper()} 标记为放弃"
+        except Exception as exc:
+            msg = f"操作失败：{exc}"
+        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote(msg)}", status_code=303)
 
 
 def create_app() -> FastAPI:

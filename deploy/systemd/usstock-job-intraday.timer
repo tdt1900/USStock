@@ -1,0 +1,11 @@
+[Unit]
+Description=USStock Intraday Live Battle Monitor (Every 5m during 09:25-16:05 ET Mon-Fri)
+
+[Timer]
+OnCalendar=Mon..Fri 09..16:00/5:00 America/New_York
+Persistent=false
+RandomizedDelaySec=10
+Unit=usstock-job@intraday.service
+
+[Install]
+WantedBy=timers.target

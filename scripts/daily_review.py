@@ -45,7 +45,7 @@ def main() -> None:
         bt = run_backtest_eval(use_cache=not args.no_cache)
         print(f"[OK] Backtest updated ({len(bt['records'])} records)")
 
-    portal_url = (os.environ.get("USSTOCK_PORTAL_URL") or "https://23.94.70.80:8444").rstrip("/")
+    portal_url = (os.environ.get("USSTOCK_PORTAL_URL") or "http://127.0.0.1:8766").rstrip("/")
     print(f"[PORTAL] {portal_url}/daily?date={doc['date']}")
 
 

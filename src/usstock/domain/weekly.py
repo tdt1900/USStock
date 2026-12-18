@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pandas as pd
-import yfinance as yf
 
 from usstock.core.io import DAILY_DIR, WEEKLY_DIR, atomic_write_json, read_json
 from usstock.domain.universe import (
@@ -15,6 +14,7 @@ from usstock.domain.universe import (
     load_active_universe,
     load_themes_config,
 )
+from usstock.market.earnings import fetch_earnings_dates_map
 from usstock.market.indicators import detect_setups
 from usstock.market.quotes import fetch_ohlcv_batch
 
@@ -33,28 +33,26 @@ def _get_week_focus_symbols(days_back: int = 7) -> set[str]:
 
 
 def _scan_upcoming_earnings(tickers: list[str], themes_map: dict[str, list[str]], horizon_days: int = 10) -> list[dict[str, Any]]:
-    today = pd.Timestamp(datetime.now().strftime("%Y-%m-%d"))
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    today = pd.Timestamp(today_str)
     end_dt = today + pd.Timedelta(days=horizon_days)
+    dates_map = fetch_earnings_dates_map(tickers, as_of=today_str, use_cache=True)
     hits: list[dict[str, Any]] = []
-    for sym in tickers:
+    for sym, d_str in dates_map.items():
+        if not d_str:
+            continue
         try:
-            cal = yf.Ticker(sym).calendar
-            if isinstance(cal, dict) and "Earnings Date" in cal:
-                dates = cal["Earnings Date"]
-                if isinstance(dates, list) and dates:
-                    d0 = dates[0]
-                    d_str = d0.strftime("%Y-%m-%d") if hasattr(d0, "strftime") else str(d0)
-                    ts = pd.Timestamp(d_str)
-                    if today <= ts <= end_dt:
-                        hits.append(
-                            {
-                                "date": d_str,
-                                "kind": "财报",
-                                "symbol": sym,
-                                "theme": "/".join(themes_map.get(sym, [])[:2]) or "核心池",
-                                "note": f"{(ts - today).days} 天后发布财报",
-                            }
-                        )
+            ts = pd.Timestamp(d_str)
+            if today <= ts <= end_dt:
+                hits.append(
+                    {
+                        "date": d_str,
+                        "kind": "财报",
+                        "symbol": sym,
+                        "theme": "/".join(themes_map.get(sym, [])[:2]) or "核心池",
+                        "note": f"{(ts - today).days} 天后发布财报",
+                    }
+                )
         except Exception:
             continue
     hits.sort(key=lambda r: r["date"])

@@ -9,9 +9,11 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+from usstock.core.io import CACHE_DIR, read_json
 from usstock.domain.positions import evaluate_portfolio, load_positions_config
 from usstock.domain.tos import build_tos_order_plan
 from usstock.domain.universe import build_moat_map, build_sector_map, build_stock_themes_map, load_themes_config, load_universe_config
+from usstock.market.earnings import fetch_earnings_days_map
 from usstock.market.indicators import detect_setups
 from usstock.market.quotes import fetch_ohlcv_batch
 
@@ -87,6 +89,7 @@ def analyze_ticker(
     risk_pct: float | None = None,
     equity: float | None = None,
     include_intraday: bool = True,
+    ignore_gates: bool = False,
 ) -> dict[str, Any]:
     """Return full structured deep-dive payload for CLI and Portal Stock Drawer."""
     sym = symbol.upper().strip()
@@ -101,12 +104,19 @@ def analyze_ticker(
     if spy_df is None or spy_df.empty or df is None or len(df) < 60:
         raise ValueError(f"无法获取 {sym} 足够的历史日线数据（需 ≥60 个交易日）。")
 
+    cached_reg = read_json(CACHE_DIR / "latest_regime.json", default={}) or {}
+    regime_status = str((cached_reg.get("regime") or {}).get("status") or "YELLOW")
+    e_map = fetch_earnings_days_map([sym], use_cache=True) if include_intraday else {}
+
     info = detect_setups(df, spy_df["Close"], moat_tier=moat_map.get(sym))
-    port_eval = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status="YELLOW")
+    port_eval = evaluate_portfolio(pos_cfg, ohlcv, spy_df["Close"], regime_status=regime_status, earnings_days_map=e_map)
+    ps = port_eval["summary"]
     held = next((p for p in port_eval["positions"] if p["symbol"] == sym), None)
 
     eff_equity = equity or float(pos_cfg.get("accountEquity", 100000.0))
     eff_risk = risk_pct if risk_pct is not None else float(pos_cfg.get("defaultRiskPct", 0.85))
+    allow_open = True if ignore_gates else bool(ps["canOpenNew"])
+    rem_heat = None if ignore_gates else float(ps["remainingHeatPct"])
     tos_plan = build_tos_order_plan(
         symbol=sym,
         close=info["close"],
@@ -118,9 +128,10 @@ def analyze_ticker(
         stop_price=stop or info["swing_stop"],
         equity=eff_equity,
         risk_pct=eff_risk,
+        remaining_heat_pct=rem_heat,
         max_single_pos_pct=float(pos_cfg.get("maxSinglePosPct", 30.0)),
         lock_profit_r=float(pos_cfg.get("lockProfitR", 2.0)),
-        can_open_new=True,
+        can_open_new=allow_open,
         custom_entry=entry,
     )
 
@@ -135,6 +146,9 @@ def analyze_ticker(
         "metrics": info,
         "heldPosition": held,
         "tosOrder": tos_plan,
+        "gateStatus": regime_status,
+        "gateNote": ps["gateNote"],
+        "canOpenNew": allow_open,
         "accountEquity": eff_equity,
         "riskPct": eff_risk,
     }

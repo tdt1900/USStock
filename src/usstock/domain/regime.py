@@ -17,6 +17,7 @@ from usstock.domain.universe import (
     load_themes_config,
     load_universe_config,
 )
+from usstock.market.earnings import fetch_earnings_days_map
 from usstock.market.indicators import add_indicators, detect_setups
 from usstock.market.quotes import fetch_ohlcv_batch
 
@@ -200,8 +201,12 @@ def build_daily_draft(*, use_cache: bool = True, save: bool = True) -> dict[str,
     as_of = reg_data["asOf"]
     r_status = reg_data["regime"]["status"]
 
-    port_eval = evaluate_portfolio(pos_cfg, ohlcv, spy_close, regime_status=r_status, as_of_date=as_of)
+    e_days_map = fetch_earnings_days_map(pos_syms, as_of=as_of, use_cache=use_cache) if pos_syms else {}
+    port_eval = evaluate_portfolio(
+        pos_cfg, ohlcv, spy_close, regime_status=r_status, earnings_days_map=e_days_map, as_of_date=as_of
+    )
     ps = port_eval["summary"]
+    blocked_themes = set(ps.get("blockedThemes") or [])
 
     scan_by_sym: dict[str, dict[str, Any]] = {}
     for sym in tickers:
@@ -262,7 +267,8 @@ def build_daily_draft(*, use_cache: bool = True, save: bool = True) -> dict[str,
     for c in candidates[:8]:
         sym = c["symbol"]
         in_strong = any(t in strong_themes for t in c["themes"])
-        can_track = (r_status != "RED") and ps["canOpenNew"] and in_strong and c["dist_ema20_atr"] <= 2.0
+        theme_blocked = bool(c["themes"] and c["themes"][0] in blocked_themes)
+        can_track = (r_status != "RED") and ps["canOpenNew"] and in_strong and (not theme_blocked) and c["dist_ema20_atr"] <= 2.0
         tos_ord = build_tos_order_plan(
             symbol=sym,
             close=c["close"],

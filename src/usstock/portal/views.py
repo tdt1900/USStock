@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from usstock.core.db import recent_job_runs
-from usstock.core.io import BACKTEST_DIR, DAILY_DIR, DATA_DIR, PREMARKET_DIR, WEEKLY_DIR, list_json_dates, read_json
+from usstock.core.io import BACKTEST_DIR, BATTLE_DIR, DAILY_DIR, DATA_DIR, PREMARKET_DIR, WEEKLY_DIR, list_json_dates, read_json
 from usstock.core.secrets_store import list_settings_view
+from usstock.domain.battle import load_battle_plan
+from usstock.domain.broker import list_broker_adapters
 from usstock.domain.journal import load_journal_lots, summarize_journal
 from usstock.domain.positions import load_positions_config
 from usstock.domain.universe import load_themes_config
@@ -14,6 +16,7 @@ from usstock.portal import templating, ui_tokens
 
 NAV_ITEMS = [
     {"id": "home", "label": "总览", "href": "/"},
+    {"id": "battle", "label": "今日作战", "href": "/battle"},
     {"id": "review", "label": "盘面复盘", "href": "/daily"},
     {"id": "desk", "label": "交易台账", "href": "/positions"},
     {"id": "research", "label": "选股与回测", "href": "/universe"},
@@ -285,6 +288,22 @@ def build_daily_context(date: str | None = None, *, auth_enabled: bool = False) 
     return ctx
 
 
+def build_battle_context(date: str | None = None, *, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
+    doc, dates = load_battle_plan(date)
+    selected = doc["date"] if doc else (dates[0] if dates else None)
+    ctx = base_ctx("battle", f"今日作战 · {selected}" if selected else "今日作战", auth_enabled=auth_enabled)
+    ctx.update(
+        {
+            "doc": doc,
+            "all_dates": dates,
+            "selected_date": selected,
+            "brokers": list_broker_adapters(),
+            "flash": flash,
+        }
+    )
+    return ctx
+
+
 def build_positions_context(*, auth_enabled: bool = False, flash: str = "", active_tab: str = "positions") -> dict[str, Any]:
     cfg = load_positions_config()
     enriched, open_heat, max_heat, heat_pct = _enrich_positions(cfg)
@@ -374,6 +393,7 @@ def build_health_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             "runs": runs,
             "failed_count": len(failed),
             "daily_count": len(list_json_dates(DAILY_DIR)),
+            "battle_count": len(list_json_dates(BATTLE_DIR)),
             "premarket_count": len(list_json_dates(PREMARKET_DIR)),
             "weekly_count": len(list_json_dates(WEEKLY_DIR)),
         }

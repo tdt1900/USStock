@@ -18,6 +18,7 @@ DEFAULT_SECRETS_PATH = DATA_DIR / "secrets.json"
 EDITABLE_SECRET_KEYS: tuple[str, ...] = (
     "USSTOCK_WEBHOOK_URL",
     "USSTOCK_WEBHOOK_SECRET",
+    "USSTOCK_FINNHUB_API_KEY",
     "USSTOCK_GEMINI_API_KEY",
     "USSTOCK_LLM_API_KEY",
     "USSTOCK_LLM_BASE_URL",
@@ -33,7 +34,8 @@ READONLY_SECRET_KEYS: tuple[str, ...] = (
 SECRET_LABELS: dict[str, str] = {
     "USSTOCK_WEBHOOK_URL": "飞书 Webhook URL（盘前/风控告警）",
     "USSTOCK_WEBHOOK_SECRET": "飞书 Webhook Secret（签名校验，可选）",
-    "USSTOCK_GEMINI_API_KEY": "Gemini API Key（预留无头复盘）",
+    "USSTOCK_FINNHUB_API_KEY": "Finnhub API Key（可选：财报日历与行情备用源）",
+    "USSTOCK_GEMINI_API_KEY": "Gemini API Key（无头盘后复盘）",
     "USSTOCK_LLM_API_KEY": "OpenAI 兼容 API Key（预留）",
     "USSTOCK_LLM_BASE_URL": "LLM Base URL（预留）",
     "USSTOCK_LLM_MODEL": "LLM 模型名（预留）",
