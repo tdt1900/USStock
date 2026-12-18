@@ -71,6 +71,9 @@ class TestCoreAndJobs(unittest.TestCase):
         for h in (date(2026, 1, 19), date(2026, 2, 16), date(2026, 4, 3), date(2026, 5, 25)):
             self.assertTrue(us_cal.is_us_market_holiday(h), f"Missing NYSE holiday {h}")
         self.assertFalse(us_cal.is_us_market_holiday(date(2026, 4, 6)))
+        # NYSE stays open on Friday Dec 31 even when Jan 1 is Saturday (Rule 7.2)
+        self.assertFalse(us_cal.is_us_market_holiday(date(2021, 12, 31)))
+        self.assertFalse(us_cal.is_us_market_holiday(date(2027, 12, 31)))
 
     def test_journal_csv_without_direction_dedup_and_validation(self) -> None:
         csv_ok = (
@@ -86,6 +89,24 @@ class TestCoreAndJobs(unittest.TestCase):
             self.assertEqual(summary["trades"][0]["shares"], 12.5)
             with self.assertRaises(ValueError):
                 journal.import_journal_csv_text("foo,bar\n1,2\n", path=jp)
+
+    def test_journal_csv_filters_bad_rows_and_handles_mixed_empty_cells(self) -> None:
+        csv_mix = (
+            "trade_id,symbol,entry_date,exit_date,shares,entry_price,initial_stop,exit_price,setup_type,account_equity\n"
+            "T-1,NVDA,2026-12-01,2026-12-10,10,100,95,110,WedgePop,100000\n"
+            "T-2,AMD,2026-12-02,2026-12-11,10,150,140,160,,\n"
+            "T-BAD,AAPL,bad-date,2026-12-10,,100,95,110,,\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            jp = Path(td) / "trades.json"
+            self.assertEqual(journal.import_journal_csv_text(csv_mix, path=jp), 2)
+            lots = journal.load_journal_lots(jp)
+            self.assertEqual(len(lots), 2)
+            summary = journal.summarize_journal(lots)
+            setup_keys = {row["key"] for row in summary["by_setup"]}
+            self.assertEqual(setup_keys, {"WedgePop", "未分类"})
+            for tr in summary["trades"]:
+                self.assertEqual(tr["account_equity"], 100000.0)
 
     def test_tos_parser_preserves_dot_tickers_and_fractional_shares(self) -> None:
         raw = "Equities\nSymbol,Qty,Trade Price,Mark\nBRK.B,2.5,$450.00,$460.00\n"

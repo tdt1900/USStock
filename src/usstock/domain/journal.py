@@ -22,6 +22,23 @@ def _fmt_shares(val: float) -> int | float:
     return int(round(val)) if abs(val - round(val)) < 1e-4 else round(val, 4)
 
 
+def _clean_str(val: Any, default: str) -> str:
+    if val is None or pd.isna(val):
+        return default
+    text = str(val).strip()
+    return text or default
+
+
+def _clean_float(val: Any, default: float) -> float:
+    if val is None or pd.isna(val):
+        return default
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    return num if np.isfinite(num) else default
+
+
 def _lot_dedup_key(lot: dict[str, Any]) -> tuple[Any, ...]:
     return (
         str(lot.get("trade_id", "")).strip(),
@@ -76,20 +93,21 @@ def aggregate_lots_by_trade(df: pd.DataFrame) -> pd.DataFrame:
         first = grp.iloc[0]
         hold_days = max(0, int((grp["exit_date"].max() - grp["entry_date"].min()).days))
         weighted_r = float((grp["lot_r"] * w).sum())
-        free_roll = bool(len(grp) >= 2 and (grp["lot_r"].max() >= 1.8)) or bool(first.get("free_roll", False))
+        raw_free_roll = first.get("free_roll", False)
+        free_roll = bool(len(grp) >= 2 and (grp["lot_r"].max() >= 1.8)) or (not pd.isna(raw_free_roll) and bool(raw_free_roll))
         trades.append(
             {
                 "trade_id": str(tid),
                 "symbol": str(first["symbol"]).upper(),
-                "sector": str(first.get("sector") or "未分类"),
-                "setup_type": str(first.get("setup_type") or "未分类"),
-                "market_regime": str(first.get("market_regime") or "UNKNOWN"),
+                "sector": _clean_str(first.get("sector"), "未分类"),
+                "setup_type": _clean_str(first.get("setup_type"), "未分类"),
+                "market_regime": _clean_str(first.get("market_regime"), "UNKNOWN"),
                 "lots": len(grp),
                 "shares": _fmt_shares(tot_shares),
                 "entry_date": grp["entry_date"].min().strftime("%Y-%m-%d"),
                 "exit_date": grp["exit_date"].max().strftime("%Y-%m-%d"),
                 "hold_days": hold_days,
-                "account_equity": float(first.get("account_equity") or 100000.0),
+                "account_equity": _clean_float(first.get("account_equity"), 100000.0),
                 "pnl": round(float(grp["lot_pnl"].sum()), 2),
                 "r_mult": round(weighted_r, 2),
                 "mfe_r": round(float(grp["lot_mfe_r"].max()), 2),
@@ -155,7 +173,19 @@ def import_journal_csv_text(raw_text: str, *, path: Path | None = None) -> int:
         raise ValueError(f"CSV 缺少必需列: {', '.join(missing)}")
     if "initial_stop" not in df.columns and "stop_price" not in df.columns:
         raise ValueError("CSV 缺少必需列: initial_stop（或 stop_price）")
-    if aggregate_lots_by_trade(df).empty:
+    valid_mask = (
+        df["trade_id"].notna()
+        & (df["trade_id"].astype(str).str.strip() != "")
+        & df["symbol"].notna()
+        & (df["symbol"].astype(str).str.strip() != "")
+        & pd.to_datetime(df["entry_date"], errors="coerce").notna()
+        & pd.to_datetime(df["exit_date"], errors="coerce").notna()
+    )
+    for col in ("shares", "entry_price", "exit_price"):
+        nums = pd.to_numeric(df[col], errors="coerce")
+        valid_mask &= nums.notna() & np.isfinite(nums) & (nums > 0)
+    valid_df = df.loc[valid_mask]
+    if valid_df.empty or aggregate_lots_by_trade(valid_df).empty:
         raise ValueError("CSV 未包含有效成交记录（请检查日期、股数与价格格式）")
 
     target = path or JOURNAL_PATH
@@ -163,7 +193,7 @@ def import_journal_csv_text(raw_text: str, *, path: Path | None = None) -> int:
         lots = load_journal_lots(target)
         seen = {_lot_dedup_key(lot) for lot in lots}
         added = 0
-        for row in df.to_dict(orient="records"):
+        for row in valid_df.to_dict(orient="records"):
             clean = {k: (None if pd.isna(v) else v) for k, v in row.items()}
             clean.setdefault("direction", "LONG")
             key = _lot_dedup_key(clean)

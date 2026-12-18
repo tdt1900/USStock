@@ -167,6 +167,33 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertIn('id="foldAddPos"', pos_html)
             self.assertIn('id="foldRiskCfg"', pos_html)
 
+    def test_lock_profit_r_and_home_focus_null_guard(self) -> None:
+        fake_pos = {
+            "accountEquity": 100000.0,
+            "lockProfitR": 2.5,
+            "positions": [{"symbol": "NVDA", "shares": 10, "entryPrice": 100.0, "stopPrice": 90.0}],
+        }
+        fake_doc = {
+            "date": "2026-12-18",
+            "regime": {"status": "GREEN", "label": "绿灯", "maxExposure": "80%", "vix": 15.0},
+            "benchmarks": [],
+            "mainlines": [],
+            "focusList": [{"symbol": "NVDA", "participation": "跟踪", "setups": ["WedgePop"], "close": None, "stopPrice": None}],
+            "nextDayPlan": {"openingOrder": ["NVDA"]},
+            "conclusion": {"summary": "ok"},
+        }
+        with (
+            mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+            mock.patch("usstock.portal.views.load_positions_config", return_value=fake_pos),
+            mock.patch("usstock.portal.views.list_json_dates", return_value=["2026-12-18"]),
+            mock.patch("usstock.portal.views.read_json", return_value=fake_doc),
+        ):
+            client = TestClient(self.app)
+            pos_html = client.get("/positions").text
+            self.assertEqual(client.get("/").status_code, 200)
+            self.assertIn("+2.5R 目标", pos_html)
+            self.assertIn("$125.00", pos_html)
+
 
 if __name__ == "__main__":
     unittest.main()

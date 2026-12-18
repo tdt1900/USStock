@@ -195,6 +195,7 @@ def base_ctx(active_nav: str, title: str, *, active_sub: str = "", auth_enabled:
 def _enrich_positions(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], float, float, float]:
     equity = float(cfg.get("accountEquity", 100000.0) or 100000.0)
     max_heat = float(cfg.get("maxOpenHeatPct", 3.0) or 3.0)
+    lock_r = float(cfg.get("lockProfitR", 2.0) or 2.0)
     open_heat = 0.0
     enriched: list[dict[str, Any]] = []
     for p in cfg.get("positions") or []:
@@ -213,7 +214,7 @@ def _enrich_positions(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], float,
                 "stopPrice": stop,
                 "isFree": is_free,
                 "riskPct": round(risk_pct, 2),
-                "target2R": round(entry + 2.0 * one_r, 2) if one_r > 0 else None,
+                "target2R": round(entry + lock_r * one_r, 2) if one_r > 0 else None,
                 "note": p.get("note") or p.get("notes") or "",
             }
         )

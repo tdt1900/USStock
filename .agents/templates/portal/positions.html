@@ -41,7 +41,7 @@
 
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>代码</th><th>风险状态</th><th>股数</th><th>成本 / 止损</th><th>单笔在险</th><th>+2R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
+      <thead><tr><th>代码</th><th>风险状态</th><th>股数</th><th>成本 / 止损</th><th>单笔在险</th><th>+{{ "%.1f"|format(cfg.lockProfitR or 2.0) }}R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
       <tbody>
         {% for p in positions %}
         <tr data-pos-sym="{{ p.symbol }}">

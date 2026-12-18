@@ -101,7 +101,7 @@
             <td><span class="ticker" data-sym="{{ s.symbol|clean_sym }}">{{ s.symbol }}</span></td>
             <td><span class="badge {{ p_cls }}">{{ s.participation }}</span></td>
             <td>{% for tag in (s.setups or [])[:2] %}<span class="tag">{{ tag }}</span>{% else %}—{% endfor %}</td>
-            <td>${{ "%.2f"|format(s.close) }} / <span class="neg">${{ "%.2f"|format(s.stopPrice) }}</span></td>
+            <td>{{ ("$" ~ "%.2f"|format(s.close)) if s.close is not none else "—" }} / <span class="neg">{{ ("$" ~ "%.2f"|format(s.stopPrice)) if s.stopPrice is not none else "—" }}</span></td>
           </tr>
           {% endfor %}
         </tbody>

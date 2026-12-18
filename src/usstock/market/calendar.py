@@ -26,7 +26,7 @@ def _easter_sunday(year: int) -> date:
 def is_us_market_holiday(d: date) -> bool:
     """Check all standard NYSE full-day holidays (including MLK, Presidents, Good Friday, Memorial)."""
     m, day, wd = d.month, d.day, d.weekday()
-    if (m == 1 and day == 1) or (m == 1 and day == 2 and wd == 0) or (m == 12 and day == 31 and wd == 4):
+    if (m == 1 and day == 1) or (m == 1 and day == 2 and wd == 0):  # NYSE stays open Fri Dec 31 (Rule 7.2)
         return True
     if m == 1 and wd == 0 and 15 <= day <= 21:  # Martin Luther King Jr. Day
         return True
