@@ -3,7 +3,7 @@
 <header class="page-head">
   <div>
     <h1>USStock · 美股护城河高弹性波段工作台</h1>
-    <div class="subtitle">唯一真相源：<code>data/daily/YYYY-MM-DD.json</code> · 废弃离线 HTML · 实时 Web Portal 驱动</div>
+    <div class="subtitle">美股护城河核心池（ADR20% ≥ 2.2%）波段复盘、持仓风控与 thinkorswim 下单工作台</div>
   </div>
   <div class="hdr-right">
     {% if latest_doc %}
@@ -43,7 +43,7 @@
 </div>
 
 <section class="card">
-  <h2>历史日复盘归档（SSOT）<span class="hint">点击日期直接进入交互式日复盘看板</span></h2>
+  <h2>历史日复盘归档<span class="hint">点击日期直接进入交互式日复盘看板</span></h2>
   <div class="tbl-wrap">
     <table>
       <thead>
@@ -64,7 +64,7 @@
           <td class="wrap">{{ row.summary }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="muted">暂无日复盘归档（data/daily/*.json）</td></tr>
+        <tr><td colspan="8" class="muted">暂无日复盘归档</td></tr>
         {% endfor %}
       </tbody>
     </table>

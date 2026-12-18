@@ -28,7 +28,7 @@
 
 <main class="page-wrap">
 {% block content %}{% endblock %}
-<footer class="foot">USStock v1.0 JSON SSOT · Web Portal 原生渲染 · 双击任意代码打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
+<footer class="foot">USStock · 美股护城河高弹性波段工作台 · 单击代码高亮，双击打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
 </main>
 
 {% include "portal/stock_drawer.html" %}
@@ -45,6 +45,9 @@
     toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2200);
   }
   window.usstockToast = showToast;
+  window.usstockEsc = function(s) {
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  };
 
   var activeSym = null;
   function highlightSym(sym) {

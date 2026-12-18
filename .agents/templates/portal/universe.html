@@ -9,18 +9,18 @@
     <input id="uniSearch" class="inp" placeholder="搜索代码 / 行业 / 题材..." oninput="filterUniverse()">
     <select id="uniTier" class="sel" onchange="filterUniverse()">
       <option value="">全部壁垒梯队</option>
-      <option value="CORE_MOAT">🏰 CORE_MOAT</option>
-      <option value="EMERGING_MOAT">🚀 EMERGING_MOAT</option>
+      <option value="CORE_MOAT">🏰 核心壁垒</option>
+      <option value="EMERGING_MOAT">🚀 成长新贵</option>
     </select>
     <select id="uniTheme" class="sel" onchange="filterUniverse()">
-      <option value="">全部 18 大主线</option>
+      <option value="">全部主线 ({{ theme_names|length }})</option>
       {% for tn in theme_names %}<option value="{{ tn }}">{{ tn }}</option>{% endfor %}
     </select>
   </div>
 </header>
 
 <section class="card">
-  <h2>活跃池明细（共 <span id="uniCount">{{ stocks|length }}</span> 只）</h2>
+  <h2><span>活跃池明细（共 <span id="uniCount">{{ stocks|length }}</span> 只）</span></h2>
   <div class="tbl-wrap">
     <table id="uniTable">
       <thead><tr><th>#</th><th>代码</th><th>壁垒梯队</th><th>所属主线</th><th>现价</th><th>ADR20%</th><th>20日均额($M)</th><th>20D 涨跌</th><th>20D RS</th><th>综合分</th></tr></thead>

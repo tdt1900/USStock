@@ -3,7 +3,7 @@
 <header class="page-head">
   <div>
     <h1>密钥与飞书告警设置</h1>
-    <div class="subtitle">Web 可编辑项原子写入 <code>data/secrets.json</code>（权限 0600，优先级高于环境变量）；启动硬密钥仅由服务器 <code>.env</code> 管理</div>
+    <div class="subtitle">支持在线维护外部数据源与告警通知密钥；系统核心访问密钥由服务端安全托管（只读）</div>
   </div>
   <div class="hdr-right">
     <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()">🔔 发送飞书测试消息</button>
@@ -15,7 +15,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>运行时配置项（留空保存表示维持原值，填入 <code>__CLEAR__</code> 可清空）</h2>
+  <h2><span>运行时配置项</span><span class="hint">留空保存表示维持原值，填入 <code>__CLEAR__</code> 可清空</span></h2>
   <form method="post" action="/settings/save">
     <div class="tbl-wrap">
       <table>
@@ -30,7 +30,7 @@
               {% if r.editable %}
               <input class="inp" type="password" name="{{ r.key }}" placeholder="留空保持不变" autocomplete="new-password" style="width:100%;min-width:220px;">
               {% else %}
-              <span class="muted">只读（由服务器 .env 提供）</span>
+              <span class="muted">只读（服务端托管）</span>
               {% endif %}
             </td>
           </tr>

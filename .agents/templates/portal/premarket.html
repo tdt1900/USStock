@@ -3,7 +3,7 @@
 <header class="page-head">
   <div>
     <h1>美股盘前极速预览 · 持仓体检 &amp; 真量 EP 跳空雷达</h1>
-    <div class="subtitle">数据源：<code>data/premarket/YYYY-MM-DD.json</code>（严格锚定上一交易日 16:00 ET 常规盘收盘价）</div>
+    <div class="subtitle">严格锚定上一交易日 16:00 ET 常规盘收盘价</div>
   </div>
   <div class="hdr-right">
     <button id="btnPmRefresh" class="btn" type="button" onclick="refreshPremarket()">🔄 在线刷新盘前扫描</button>
@@ -20,7 +20,7 @@
 {% if not doc %}
 <section class="card">
   <h2>暂无盘前结构化快照</h2>
-  <p class="empty-box">运行 <code>.venv/bin/python .agents/skills/us-premarket-preview/scripts/premarket_scan.py --save</code> 或在对话中触发「美股盘前预览」，即可生成 <code>data/premarket/YYYY-MM-DD.json</code> 并在此实时展示。</p>
+  <p class="empty-box">暂无盘前扫描快照，请点击右上角「🔄 在线刷新盘前扫描」立即获取最新盘前数据。</p>
 </section>
 {% else %}
 {% if doc.futures %}
@@ -117,6 +117,11 @@ function refreshPremarket() {
     .then(function(res){
       if (res.ok) { location.href = '/premarket?date=' + encodeURIComponent(res.j.date); }
       else { window.usstockToast('刷新失败：' + (res.j.error || '未知错误')); btn.disabled = false; btn.textContent = '🔄 在线刷新盘前扫描'; }
+    })
+    .catch(function(){
+      window.usstockToast('网络异常，盘前扫描请求失败');
+      btn.disabled = false;
+      btn.textContent = '🔄 在线刷新盘前扫描';
     });
 }
 </script>

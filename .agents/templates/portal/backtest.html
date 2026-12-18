@@ -3,7 +3,7 @@
 <header class="page-head">
   <div>
     <h1>路径感知回测台账（Path-Aware Swing Backtest）</h1>
-    <div class="subtitle">数据源：<code>data/backtest/history.json</code> · 更新于 {{ stats.updated_at }} · 逐日模拟盘中止损与 +2.0R 减半推保本路径</div>
+    <div class="subtitle">更新于 {{ stats.updated_at }} · 逐日模拟盘中止损与 +2.0R 减半推保本路径</div>
   </div>
 </header>
 
@@ -38,7 +38,7 @@
         <tr>
           <td><a href="/daily?date={{ r.review_date }}" style="color:var(--blue);text-decoration:none;">{{ r.review_date }}</a></td>
           <td><span class="badge {% if r.regime == 'GREEN' %}badge-green{% elif r.regime == 'RED' %}badge-red{% else %}badge-amber{% endif %}">{{ r.regime }}</span></td>
-          <td><span class="ticker" data-sym="{{ r.symbol }}">{{ r.symbol }}</span><div class="sub-line">{{ r.moat_tier or "" }}</div></td>
+          <td><span class="ticker" data-sym="{{ r.symbol }}">{{ r.symbol }}</span><div class="sub-line">{% if r.moat_tier == 'CORE_MOAT' %}核心壁垒{% elif r.moat_tier == 'EMERGING_MOAT' %}成长新贵{% else %}{{ r.moat_tier or "" }}{% endif %}</div></td>
           <td>{{ r.participation }}</td>
           <td>{% for s in r.setups or [] %}<span class="tag">{{ s }}</span>{% endfor %}</td>
           <td>{{ r.entry_close|money }}<div class="sub-line neg">{% if r.stop_price is not none %}止损 {{ r.stop_price|money }}{% else %}—{% endif %}</div></td>

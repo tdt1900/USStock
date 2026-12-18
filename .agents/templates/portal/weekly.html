@@ -3,7 +3,7 @@
 <header class="page-head">
   <div>
     <h1>美股周末深度复盘 &amp; 下周事件地图</h1>
-    <div class="subtitle">数据源：<code>data/weekly/YYYY-MM-DD.json</code>（周线 RS、主线轮动、错失牛股归因与财报日历）</div>
+    <div class="subtitle">周线 RS 动量、主线轮动、错失牛股归因与下周财报/宏观事件日历</div>
   </div>
   <div class="hdr-right">
     <button id="btnWkRefresh" class="btn" type="button" onclick="refreshWeekly()">🔄 在线刷新周复盘</button>
@@ -20,7 +20,7 @@
 {% if not doc %}
 <section class="card">
   <h2>暂无周复盘归档</h2>
-  <p class="empty-box">运行 <code>.venv/bin/python .agents/skills/us-weekly-review/scripts/weekly_scan.py --save</code> 或在对话中触发「美股周复盘」，即可生成 <code>data/weekly/YYYY-MM-DD.json</code> 并在此展示。</p>
+  <p class="empty-box">暂无周复盘归档，请点击右上角「🔄 在线刷新周复盘」立即生成本周复盘。</p>
 </section>
 {% else %}
 {% if doc.summary %}
@@ -120,6 +120,11 @@ function refreshWeekly() {
     .then(function(res){
       if (res.ok) { location.href = '/weekly?date=' + encodeURIComponent(res.j.date); }
       else { window.usstockToast('刷新失败：' + (res.j.error || '未知错误')); btn.disabled = false; btn.textContent = '🔄 在线刷新周复盘'; }
+    })
+    .catch(function(){
+      window.usstockToast('网络异常，周复盘扫描请求失败');
+      btn.disabled = false;
+      btn.textContent = '🔄 在线刷新周复盘';
     });
 }
 </script>

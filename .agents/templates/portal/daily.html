@@ -3,7 +3,7 @@
 {% if not doc %}
 <section class="card">
   <h2>暂无日复盘数据</h2>
-  <p class="empty-box">未在 <code>data/daily/</code> 中找到有效的 JSON 复盘文件。</p>
+  <p class="empty-box">暂无日复盘归档记录，请先完成一次盘后复盘归档。</p>
 </section>
 {% else %}
 {% set r = doc.regime %}
@@ -69,7 +69,7 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-box">当前空仓（<code>data/positions.json</code> 无持仓记录，支持在 <a href="/positions" style="color:var(--blue);">持仓管理页</a> 手改或导入 thinkorswim CSV）。</div>
+  <div class="empty-box">当前空仓（无持仓记录，可在 <a href="/positions" style="color:var(--blue);">持仓管理页</a> 手动添加或导入 thinkorswim CSV）。</div>
   {% endif %}
 </section>
 {% endif %}

@@ -2,8 +2,8 @@
 {% block content %}
 <header class="page-head">
   <div>
-    <h1>作业健康与运行审计（SQLite Audit）</h1>
-    <div class="subtitle">数据源：<code>data/usstock.db</code>（<code>job_runs</code> 表）· 监控 VPS 无人值守盘前/盘后/周报任务执行状态</div>
+    <h1>作业健康与运行审计</h1>
+    <div class="subtitle">监控定时盘前、盘后与周报任务的执行状态与耗时</div>
   </div>
 </header>
 
@@ -36,7 +36,7 @@
           <td class="wrap">{{ r.summary or "" }}{% if r.error %}<div class="warn-line">{{ r.error }}</div>{% endif %}</td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="muted">暂无定时作业记录（可通过 <code>python3 scripts/job_runner.py run premarket</code> 或 VPS systemd timer 触发）。</td></tr>
+        <tr><td colspan="7" class="muted">暂无定时作业执行记录，系统将在定时任务触发后自动记录运行状态。</td></tr>
         {% endfor %}
       </tbody>
     </table>

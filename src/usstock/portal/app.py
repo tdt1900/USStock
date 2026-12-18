@@ -66,8 +66,10 @@ def _register_page_routes(app: FastAPI) -> None:
         return HTMLResponse(views.render_page("portal/daily.html", views.build_daily_context(date=date, auth_enabled=bool(auth.expected_token()))))
 
     @app.get("/positions", response_class=HTMLResponse)
-    def positions_page(flash: str = Query(default="")) -> HTMLResponse:
-        return HTMLResponse(views.render_page("portal/positions.html", views.build_positions_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
+    def positions_page(tab: str = Query(default="positions"), flash: str = Query(default="")) -> HTMLResponse:
+        return HTMLResponse(
+            views.render_page("portal/positions.html", views.build_positions_context(auth_enabled=bool(auth.expected_token()), flash=flash, active_tab=tab))
+        )
 
     @app.get("/premarket", response_class=HTMLResponse)
     def premarket_page(date: str | None = Query(default=None)) -> HTMLResponse:
@@ -87,7 +89,7 @@ def _register_page_routes(app: FastAPI) -> None:
 
     @app.get("/journal", response_class=HTMLResponse)
     def journal_page(flash: str = Query(default="")) -> HTMLResponse:
-        return HTMLResponse(views.render_page("portal/journal.html", views.build_journal_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
+        return HTMLResponse(views.render_page("portal/positions.html", views.build_journal_context(auth_enabled=bool(auth.expected_token()), flash=flash)))
 
     @app.get("/health", response_class=HTMLResponse)
     def health_page() -> HTMLResponse:
@@ -166,7 +168,7 @@ def _register_form_routes(app: FastAPI) -> None:
             msg = f"已导入 {cnt} 条成交批次记录"
         except Exception as exc:
             msg = f"导入失败：{exc}"
-        return RedirectResponse(f"/journal?flash={urllib.parse.quote(msg)}", status_code=303)
+        return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(msg)}", status_code=303)
 
     @app.post("/journal/add")
     def journal_add(
@@ -184,7 +186,7 @@ def _register_form_routes(app: FastAPI) -> None:
             }
         )
         save_journal_lots(lots)
-        return RedirectResponse(f"/journal?flash={urllib.parse.quote(f'已记账 {symbol.strip().upper()}')}", status_code=303)
+        return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote(f'已记账 {symbol.strip().upper()}')}", status_code=303)
 
     @app.post("/settings/save")
     async def settings_save(request: Request) -> Response:

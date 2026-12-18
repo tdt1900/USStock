@@ -15,12 +15,11 @@ from usstock.portal import templating, ui_tokens
 NAV_ITEMS = [
     {"id": "home", "label": "总览", "href": "/"},
     {"id": "daily", "label": "日复盘", "href": "/daily"},
-    {"id": "positions", "label": "持仓 & ToS", "href": "/positions"},
+    {"id": "positions", "label": "交易台账", "href": "/positions"},
     {"id": "premarket", "label": "盘前雷达", "href": "/premarket"},
     {"id": "weekly", "label": "周复盘", "href": "/weekly"},
     {"id": "universe", "label": "Top 100 池", "href": "/universe"},
     {"id": "backtest", "label": "回测台账", "href": "/backtest"},
-    {"id": "journal", "label": "实盘账本", "href": "/journal"},
     {"id": "health", "label": "作业健康", "href": "/health"},
     {"id": "settings", "label": "设置", "href": "/settings"},
 ]
@@ -137,6 +136,13 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; margin-t
 .drawer.open { right: 0; }
 .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
 .drawer-body { padding: 16px 18px 40px; overflow-y: auto; flex: 1; }
+/* Tabs */
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tab-btn { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: color .12s, border-color .12s; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
 """
 )
 
@@ -211,7 +217,7 @@ def build_daily_context(date: str | None = None, *, auth_enabled: bool = False) 
     return ctx
 
 
-def build_positions_context(*, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
+def build_positions_context(*, auth_enabled: bool = False, flash: str = "", active_tab: str = "positions") -> dict[str, Any]:
     cfg = load_positions_config()
     equity = float(cfg.get("accountEquity", 100000.0) or 100000.0)
     max_heat = float(cfg.get("maxOpenHeatPct", 3.0) or 3.0)
@@ -237,7 +243,9 @@ def build_positions_context(*, auth_enabled: bool = False, flash: str = "") -> d
                 "note": p.get("note") or p.get("notes") or "",
             }
         )
-    ctx = base_ctx("positions", "持仓 & ToS 工作台", auth_enabled=auth_enabled)
+    tab = active_tab if active_tab in ("positions", "journal") else "positions"
+    journal_summary = summarize_journal(load_journal_lots())
+    ctx = base_ctx("positions", "交易台账 · 持仓与实盘", auth_enabled=auth_enabled)
     ctx.update(
         {
             "cfg": cfg,
@@ -245,6 +253,8 @@ def build_positions_context(*, auth_enabled: bool = False, flash: str = "") -> d
             "open_heat": round(open_heat, 2),
             "max_heat": max_heat,
             "heat_pct": min(100.0, (open_heat / max_heat * 100.0) if max_heat > 0 else 0.0),
+            "journal": journal_summary,
+            "active_tab": tab,
             "flash": flash,
         }
     )
@@ -307,10 +317,7 @@ def build_backtest_context(*, auth_enabled: bool = False) -> dict[str, Any]:
 
 
 def build_journal_context(*, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
-    summary = summarize_journal(load_journal_lots())
-    ctx = base_ctx("journal", "实盘纪律账本", auth_enabled=auth_enabled)
-    ctx.update({"journal": summary, "flash": flash})
-    return ctx
+    return build_positions_context(auth_enabled=auth_enabled, flash=flash, active_tab="journal")
 
 
 def build_health_context(*, auth_enabled: bool = False) -> dict[str, Any]:
