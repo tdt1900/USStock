@@ -261,8 +261,17 @@ def generate_battle_plan(
     profile = get_strategy_profile(pos_cfg.get("strategyProfile"))
     is_burst = profile["mode"] == "BURST"
     red_locked = (r_status == "RED") and not profile.get("allowRegimeRed", False)
+    slot_cap = int(profile.get("maxSlots") or MAX_BATTLE_PICKS)
+    if is_burst:
+        slot_cap = max(0, slot_cap - len(held_syms))
     if red_locked or rem_heat < MIN_SLOT_RISK_PCT or (not is_burst and not ps["canOpenNew"]):
         mode, mode_note, max_slots = "DEFENSE_LOCKED", ps["gateNote"], 0
+    elif is_burst and slot_cap == 0:
+        mode, mode_note, max_slots = (
+            "DEFENSE_LOCKED",
+            f"[{profile['shortName']}] 已持仓 {len(held_syms)} 只，占满策略上限 {profile['maxSlots']} 槽，暂不开新仓。",
+            0,
+        )
     else:
         scan_by_sym: dict[str, dict[str, Any]] = {}
         for sym in tickers:
@@ -284,7 +293,6 @@ def generate_battle_plan(
                 as_of=as_of, check_earnings=check_earnings, earnings_days_map=earnings_days_map,
                 blocked_themes=set(ps.get("blockedThemes") or []),
             )
-        slot_cap = int(profile.get("maxSlots") or MAX_BATTLE_PICKS)
         slot_budget, primary_budgets = rem_heat, []
         while slot_budget >= MIN_SLOT_RISK_PCT and len(primary_budgets) < slot_cap:
             alloc = round(min(default_risk, slot_budget), 2)

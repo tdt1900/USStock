@@ -178,6 +178,7 @@ class TestUSSwingSystem(unittest.TestCase):
             index=dates,
         )
         pos_cfg = {
+            "strategyProfile": "CLASSIC_MOAT",
             "accountEquity": 100000.0,
             "defaultRiskPct": 0.85,
             "maxOpenHeatPct": 3.0,

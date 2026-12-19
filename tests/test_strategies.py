@@ -102,6 +102,61 @@ class TestStrategies(unittest.TestCase):
                 self.assertIn("强势股急杀反包", battle_html)
                 self.assertIn("稳健护城河波段", battle_html)
 
+    def test_default_strategy_fallback_breakeven_atomic_and_burst_slot_deduction(self) -> None:
+        from usstock.domain.battle import generate_battle_plan
+        from usstock.domain.positions import evaluate_portfolio
+
+        idx = pd.bdate_range("2026-08-01", periods=70)
+        df = pd.DataFrame(
+            {"Open": [100.0] * 70, "High": [102.0] * 70, "Low": [99.0] * 70, "Close": [100.0] * 70, "Volume": [1e6] * 70},
+            index=idx,
+        )
+        # 1) Missing strategyProfile falls back to SNIPER_EP (triggers T+5 TIME_EXIT)
+        pos_cfg = {
+            "accountEquity": 100000.0,
+            "defaultRiskPct": 2.5,
+            "maxOpenHeatPct": 2.5,
+            "maxSinglePosPct": 90.0,
+            "lockProfitR": 2.5,
+            "positions": [{"symbol": "NVDA", "shares": 100, "entryPrice": 98.0, "stopPrice": 98.0, "initialStop": 94.0, "entryDate": idx[-6].strftime("%Y-%m-%d")}],
+        }
+        with (
+            mock.patch("usstock.domain.positions.load_themes_config", return_value={}),
+            mock.patch("usstock.domain.positions.load_universe_config", return_value={}),
+        ):
+            ev = evaluate_portfolio(pos_cfg, {"NVDA": df}, df["Close"], regime_status="GREEN")
+        self.assertEqual(ev["positions"][0]["verdictCode"], "TIME_EXIT")
+
+        # 2) Breakeven stop update performs a single atomic mutate_positions_config call
+        with tempfile.TemporaryDirectory() as td:
+            pfile = Path(td) / "positions.json"
+            pfile.write_text(json.dumps(pos_cfg | {"positions": [{"symbol": "NVDA", "shares": 100, "entryPrice": 98.0, "stopPrice": 94.0}]}), encoding="utf-8")
+            with (
+                mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+                mock.patch("usstock.domain.positions.POSITIONS_PATH", pfile),
+                mock.patch("usstock.portal.app.mutate_positions_config", wraps=portal_app.mutate_positions_config) as m_mut,
+            ):
+                client = TestClient(portal_app.create_app())
+                r = client.post("/positions/stop", data={"symbol": "NVDA", "mode": "breakeven"}, follow_redirects=False)
+                self.assertEqual(r.status_code, 303)
+                self.assertEqual(m_mut.call_count, 1)
+            saved = json.loads(pfile.read_text(encoding="utf-8"))
+            self.assertEqual(saved["positions"][0]["stopPrice"], 98.0)
+            self.assertEqual(saved["positions"][0]["initialStop"], 94.0)
+
+        # 3) SNIPER_EP with 1 breakeven open position deducts slot_cap -> DEFENSE_LOCKED
+        with (
+            mock.patch("usstock.domain.battle.load_positions_config", return_value=pos_cfg),
+            mock.patch("usstock.domain.battle.load_active_universe", return_value=(["NVDA"], {})),
+            mock.patch("usstock.domain.battle.load_universe_config", return_value={}),
+            mock.patch("usstock.domain.battle.load_themes_config", return_value={}),
+            mock.patch("usstock.domain.battle.compute_market_regime", return_value={"regime": {"status": "GREEN", "label": "GREEN"}, "asOf": idx[-1].strftime("%Y-%m-%d")}),
+        ):
+            plan = generate_battle_plan(use_cache=True, save=False, ohlcv_override={"SPY": df, "NVDA": df})
+        self.assertEqual(plan["mode"], "DEFENSE_LOCKED")
+        self.assertEqual(plan["budget"]["maxSlots"], 0)
+        self.assertIn("占满策略上限 1 槽", plan["modeNote"])
+
 
 if __name__ == "__main__":
     unittest.main()

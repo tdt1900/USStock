@@ -162,16 +162,18 @@ def _register_position_action_routes(app: FastAPI) -> None:
         sym = symbol.strip().upper()
         try:
             if mode == "breakeven":
-                target_stop = 0.0
-
-                def _be(cfg: dict[str, Any]) -> float:
+                def _move_be(cfg: dict[str, Any]) -> float:
                     for p in cfg.get("positions") or []:
                         if str(p.get("symbol", "")).upper() == sym:
-                            return float(p["entryPrice"])
+                            entry = float(p["entryPrice"])
+                            p.setdefault("initialStop", float(p["stopPrice"]) if float(p["stopPrice"]) < entry else round(entry * 0.965, 2))
+                            p["stopPrice"] = round(entry, 2)
+                            p["note"] = "已推保本 Free-Roll"
+                            cfg["updatedAt"] = ny_today_str()
+                            return round(entry, 2)
                     raise ValueError(f"未找到持仓 {sym}")
 
-                target_stop = mutate_positions_config(_be)
-                move_position_stop(sym, target_stop, note="已推保本 Free-Roll")
+                target_stop = mutate_positions_config(_move_be)
                 msg = f"🔒 {sym} 已一键推至保本 (${target_stop:.2f})，风险归零！"
             else:
                 if not math.isfinite(stopPrice) or stopPrice <= 0:

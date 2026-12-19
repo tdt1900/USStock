@@ -197,8 +197,7 @@ def evaluate_portfolio(
         days_held = int((df.index > pd.Timestamp(entry_date_str)).sum()) if (entry_date_str and df is not None and not df.empty) else 0
         low3 = float(df["Low"].tail(3).min()) if (df is not None and not df.empty) else stop
         low_prev = float(df["Low"].iloc[-2]) if (df is not None and len(df) >= 2) else stop
-        raw_prof = pos_cfg.get("strategyProfile")
-        profile = get_strategy_profile(raw_prof if raw_prof else "CLASSIC_MOAT")
+        profile = get_strategy_profile(pos_cfg.get("strategyProfile"))
         burst_verdict = evaluate_burst_exit(
             sym=sym, shares_txt=_fmt_qty(shares), entry=entry, stop=stop, close=close,
             days_held=days_held, low_prev=low_prev, profile=profile,
