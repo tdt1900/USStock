@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pandas as pd
@@ -14,6 +14,7 @@ from usstock.domain.universe import (
     load_active_universe,
     load_themes_config,
 )
+from usstock.market.calendar import ny_now, ny_today_str
 from usstock.market.earnings import fetch_earnings_dates_map
 from usstock.market.indicators import detect_setups
 from usstock.market.quotes import fetch_ohlcv_batch
@@ -23,7 +24,7 @@ def _get_week_focus_symbols(days_back: int = 7) -> set[str]:
     syms: set[str] = set()
     if not DAILY_DIR.exists():
         return syms
-    cutoff = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
+    cutoff = (ny_now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
     for p in sorted(DAILY_DIR.glob("*.json")):
         if p.stem >= cutoff:
             doc = read_json(p) or {}
@@ -33,7 +34,7 @@ def _get_week_focus_symbols(days_back: int = 7) -> set[str]:
 
 
 def _scan_upcoming_earnings(tickers: list[str], themes_map: dict[str, list[str]], horizon_days: int = 10) -> list[dict[str, Any]]:
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = ny_today_str()
     today = pd.Timestamp(today_str)
     end_dt = today + pd.Timedelta(days=horizon_days)
     dates_map = fetch_earnings_dates_map(tickers, as_of=today_str, use_cache=True)

@@ -11,12 +11,15 @@ from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from usstock.core.io import TEMPLATES_DIR
 from usstock.core.secrets_store import EDITABLE_SECRET_KEYS, update_secrets
 from usstock.domain.battle import mark_pick_filled, mark_pick_skipped
 from usstock.domain.journal import append_journal_lot, delete_journal_trade, import_journal_csv_text, reconcile_tos_fills_to_lots
-from usstock.domain.positions import mutate_positions_config
+from usstock.domain.positions import move_position_stop, mutate_positions_config, scale_out_position
+from usstock.domain.strategies import apply_strategy_profile
 from usstock.domain.tos import merge_tos_into_positions, parse_tos_statement_text
-from usstock.portal import auth, routes_api, views
+from usstock.market.calendar import ny_today_str
+from usstock.portal import auth, routes_analytics, routes_api, views
 
 _AUTH_EXEMPT_PATHS = frozenset({"/healthz", "/login", "/logout"})
 
@@ -116,16 +119,18 @@ def _register_position_form_routes(app: FastAPI) -> None:
     @app.post("/positions/config")
     def positions_update_config(
         accountEquity: float = Form(...), defaultRiskPct: float = Form(...),
-        maxOpenHeatPct: float = Form(...), maxSinglePosPct: float = Form(...), lockProfitR: float = Form(...),
+        maxOpenHeatPct: float = Form(...), maxThemeHeatPct: float = Form(default=1.5),
+        maxSinglePosPct: float = Form(...), lockProfitR: float = Form(...),
     ) -> Response:
-        if not _all_finite(accountEquity, defaultRiskPct, maxOpenHeatPct, maxSinglePosPct, lockProfitR):
+        if not _all_finite(accountEquity, defaultRiskPct, maxOpenHeatPct, maxThemeHeatPct, maxSinglePosPct, lockProfitR):
             return RedirectResponse(f"/positions?flash={urllib.parse.quote('风控参数无效')}", status_code=303)
 
         def _mutate(cfg: dict[str, Any]) -> None:
-            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+            cfg["updatedAt"] = ny_today_str()
             cfg["accountEquity"] = round(max(100.0, accountEquity), 2)
             cfg["defaultRiskPct"] = round(max(0.1, min(5.0, defaultRiskPct)), 2)
             cfg["maxOpenHeatPct"] = round(max(0.5, min(15.0, maxOpenHeatPct)), 2)
+            cfg["maxThemeHeatPct"] = round(max(0.5, min(10.0, maxThemeHeatPct)), 2)
             cfg["maxSinglePosPct"] = round(max(5.0, min(100.0, maxSinglePosPct)), 2)
             cfg["lockProfitR"] = round(max(1.0, min(5.0, lockProfitR)), 2)
 
@@ -133,6 +138,91 @@ def _register_position_form_routes(app: FastAPI) -> None:
         routes_api.invalidate_eval_cache()
         return RedirectResponse(f"/positions?flash={urllib.parse.quote('风控参数已保存')}", status_code=303)
 
+def _register_position_action_routes(app: FastAPI) -> None:
+    @app.post("/positions/strategy")
+    def positions_switch_strategy(profile_id: str = Form(...), next_url: str = Form(default="/positions")) -> Response:
+        def _mut(cfg: dict[str, Any]) -> dict[str, Any]:
+            prof = apply_strategy_profile(cfg, profile_id)
+            cfg["updatedAt"] = ny_today_str()
+            return prof
+
+        prof = mutate_positions_config(_mut)
+        routes_api.invalidate_eval_cache()
+        dest = next_url if next_url.startswith("/") and not next_url.startswith("//") else "/positions"
+        sep = "&" if "?" in dest else "?"
+        msg = f"已切换策略：{prof['name']} ({prof['badge']})"
+        return RedirectResponse(f"{dest}{sep}flash={urllib.parse.quote(msg)}", status_code=303)
+
+    @app.post("/positions/stop")
+    def positions_update_stop(
+        symbol: str = Form(...),
+        stopPrice: float = Form(default=0.0),
+        mode: str = Form(default="custom"),
+    ) -> Response:
+        sym = symbol.strip().upper()
+        try:
+            if mode == "breakeven":
+                target_stop = 0.0
+
+                def _be(cfg: dict[str, Any]) -> float:
+                    for p in cfg.get("positions") or []:
+                        if str(p.get("symbol", "")).upper() == sym:
+                            return float(p["entryPrice"])
+                    raise ValueError(f"未找到持仓 {sym}")
+
+                target_stop = mutate_positions_config(_be)
+                move_position_stop(sym, target_stop, note="已推保本 Free-Roll")
+                msg = f"🔒 {sym} 已一键推至保本 (${target_stop:.2f})，风险归零！"
+            else:
+                if not math.isfinite(stopPrice) or stopPrice <= 0:
+                    raise ValueError("止损价必须大于 0")
+                move_position_stop(sym, stopPrice)
+                msg = f"已更新 {sym} 止损至 ${stopPrice:.2f}"
+            routes_api.invalidate_eval_cache()
+        except Exception as exc:
+            msg = f"改止损失败：{exc}"
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote(msg)}", status_code=303)
+
+    @app.post("/positions/scale-out")
+    def positions_scale_out(
+        symbol: str = Form(...),
+        sell_shares: float = Form(...),
+        exit_price: float = Form(...),
+        move_to_be: str = Form(default="1"),
+    ) -> Response:
+        sym = symbol.strip().upper()
+        if not _all_finite(sell_shares, exit_price) or sell_shares <= 0 or exit_price <= 0:
+            return RedirectResponse(f"/positions?flash={urllib.parse.quote('减仓参数无效：股数与成交价必须大于 0')}", status_code=303)
+        try:
+            to_be = move_to_be in ("1", "true", "on", "yes")
+            res = scale_out_position(sym, sell_shares, move_stop_to_be=to_be, note="已分批锁利" + (" · 余仓保本" if to_be else ""))
+            latest_doc, _ = views.load_daily_doc()
+            regime = str(((latest_doc or {}).get("regime") or {}).get("status") or "UNKNOWN")
+            append_journal_lot(
+                {
+                    "trade_id": f"SO-{sym}-{res['entryDate']}",
+                    "symbol": sym,
+                    "direction": "LONG",
+                    "entry_date": res["entryDate"],
+                    "exit_date": ny_today_str(),
+                    "shares": res["soldShares"],
+                    "entry_price": res["entryPrice"],
+                    "initial_stop": res["initialStop"],
+                    "exit_price": round(exit_price, 2),
+                    "setup_type": "分批锁利",
+                    "market_regime": regime,
+                    "fees": 0.0,
+                }
+            )
+            routes_api.invalidate_eval_cache()
+            be_txt = f"，余 {res['remainingShares']} 股止损已推至 ${res['newStop']:.2f}" if (res["remainingShares"] > 0 and res["newStop"]) else "（已全部平仓）"
+            msg = f"🎯 已卖出 {res['soldShares']} 股 {sym} @ ${exit_price:.2f} 并自动记账{be_txt}"
+        except Exception as exc:
+            msg = f"减仓失败：{exc}"
+        return RedirectResponse(f"/positions?flash={urllib.parse.quote(msg)}", status_code=303)
+
+
+def _register_position_crud_routes(app: FastAPI) -> None:
     @app.post("/positions/add")
     def positions_add(
         symbol: str = Form(...), shares: float = Form(...), entryPrice: float = Form(...),
@@ -235,8 +325,9 @@ def _register_journal_and_settings_routes(app: FastAPI) -> None:
             or entry_price <= 0
             or initial_stop <= 0
             or exit_price <= 0
+            or exit_date < entry_date
         ):
-            return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote('记账参数无效：股数与价格必须大于 0')}", status_code=303)
+            return RedirectResponse(f"/positions?tab=journal&flash={urllib.parse.quote('记账参数无效：股数与价格必须大于 0 且离场日不得早于入场日')}", status_code=303)
         append_journal_lot(
             {
                 "trade_id": tid, "symbol": sym, "direction": "LONG",
@@ -315,9 +406,17 @@ def create_app() -> FastAPI:
         resp.headers.setdefault("Referrer-Policy", "same-origin")
         return resp
 
+    @app.get("/assets/charts.js")
+    def charts_js() -> Response:
+        js_path = TEMPLATES_DIR / "portal" / "charts.js"
+        return Response(js_path.read_text(encoding="utf-8"), media_type="application/javascript", headers={"Cache-Control": "public, max-age=300"})
+
     _register_auth_routes(app)
     _register_page_routes(app)
     _register_position_form_routes(app)
+    _register_position_action_routes(app)
+    _register_position_crud_routes(app)
     _register_journal_and_settings_routes(app)
     app.include_router(routes_api.router)
+    app.include_router(routes_analytics.router)
     return app

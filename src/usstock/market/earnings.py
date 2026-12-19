@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ import yfinance as yf
 
 from usstock.core.io import CACHE_DIR, atomic_write_json, read_json
 from usstock.core.secrets_store import get_secret
+from usstock.market.calendar import ny_today_str
 
 
 def _cache_file(ref_date: str, cache_dir: Path | None = None) -> Path:
@@ -74,7 +75,7 @@ def fetch_earnings_dates_map(
     unique = list(dict.fromkeys([str(s).upper().strip() for s in symbols if str(s).strip()]))
     if not unique:
         return {}
-    ref_date = as_of or datetime.now().strftime("%Y-%m-%d")
+    ref_date = as_of or ny_today_str()
     cfile = _cache_file(ref_date, cache_dir)
     cached: dict[str, Any] = read_json(cfile, default={}) if use_cache else {}
     if not isinstance(cached, dict):
@@ -110,7 +111,7 @@ def fetch_earnings_days_map(
     cache_dir: Path | None = None,
 ) -> dict[str, int]:
     """Return {SYMBOL: days_until_earnings} for symbols with known earnings dates."""
-    ref_date = as_of or datetime.now().strftime("%Y-%m-%d")
+    ref_date = as_of or ny_today_str()
     ref_ts = pd.Timestamp(ref_date)
     dates_map = fetch_earnings_dates_map(symbols, as_of=ref_date, use_cache=use_cache, max_workers=max_workers, cache_dir=cache_dir)
     out: dict[str, int] = {}

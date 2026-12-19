@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +11,7 @@ from usstock.core.io import BATTLE_DIR, atomic_write_json, file_lock, list_json_
 from usstock.domain.broker import get_active_broker
 from usstock.domain.positions import evaluate_portfolio, load_positions_config, mutate_positions_config
 from usstock.domain.regime import compute_market_regime
+from usstock.domain.strategies import get_strategy_profile, select_burst_candidates
 from usstock.domain.tos import build_tos_order_plan
 from usstock.domain.universe import (
     build_moat_map,
@@ -21,7 +21,7 @@ from usstock.domain.universe import (
     load_themes_config,
     load_universe_config,
 )
-from usstock.market.calendar import NY_TZ
+from usstock.market.calendar import ny_now, ny_now_str, ny_today_str
 from usstock.market.earnings import fetch_earnings_days_map
 from usstock.market.indicators import detect_setups
 from usstock.market.quotes import fetch_latest_move, fetch_ohlcv_batch
@@ -40,10 +40,15 @@ def battle_path(trade_date: str, base_dir: Path | None = None) -> Path:
     return (base_dir or BATTLE_DIR) / f"{trade_date}.json"
 
 
-def load_battle_plan(trade_date: str | None = None, *, base_dir: Path | None = None) -> tuple[dict[str, Any] | None, list[str]]:
+def load_battle_plan(
+    trade_date: str | None = None, *, base_dir: Path | None = None, strict_date: bool = False
+) -> tuple[dict[str, Any] | None, list[str]]:
     root = base_dir or BATTLE_DIR
     dates = list_json_dates(root)
-    target = trade_date if (trade_date and trade_date in dates) else (dates[0] if dates else None)
+    if strict_date:
+        target = trade_date if (trade_date and trade_date in dates) else None
+    else:
+        target = trade_date if (trade_date and trade_date in dates) else (dates[0] if dates else None)
     if not target:
         return None, dates
     doc = read_json(root / f"{target}.json")
@@ -209,7 +214,7 @@ def generate_battle_plan(
     earnings_days_map: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Generate today's strict <5-pick live battle plan with slot-based heat budgeting."""
-    now_ny = datetime.now(NY_TZ)
+    now_ny = ny_now()
     cfg = load_universe_config()
     tickers, _ = load_active_universe()
     moat_map = build_moat_map(cfg)
@@ -253,10 +258,11 @@ def generate_battle_plan(
     default_risk = float(ps["defaultRiskPct"])
     rem_heat = float(ps["remainingHeatPct"])
 
-    if r_status == "RED" or not ps["canOpenNew"] or rem_heat < MIN_SLOT_RISK_PCT:
-        mode = "DEFENSE_LOCKED"
-        mode_note = ps["gateNote"]
-        max_slots = 0
+    profile = get_strategy_profile(pos_cfg.get("strategyProfile"))
+    is_burst = profile["mode"] == "BURST"
+    red_locked = (r_status == "RED") and not profile.get("allowRegimeRed", False)
+    if red_locked or rem_heat < MIN_SLOT_RISK_PCT or (not is_burst and not ps["canOpenNew"]):
+        mode, mode_note, max_slots = "DEFENSE_LOCKED", ps["gateNote"], 0
     else:
         scan_by_sym: dict[str, dict[str, Any]] = {}
         for sym in tickers:
@@ -268,45 +274,36 @@ def generate_battle_plan(
                 info["symbol"] = sym
                 info["themes"] = themes_map.get(sym, [])
                 scan_by_sym[sym] = info
-
         theme_rows = compute_theme_resonance(scan_by_sym, themes_cfg)
         strong_themes = {t["theme"] for t in theme_rows if "强共振" in t["status"] or "资金启动" in t["status"]}
-        selected, excluded = _select_battle_candidates(
-            scan_by_sym, strong_themes, held_syms,
-            as_of=as_of, check_earnings=check_earnings, earnings_days_map=earnings_days_map,
-            blocked_themes=set(ps.get("blockedThemes") or []),
-        )
-
-        # Allocate heat sequentially across slots so simultaneous fills never breach Open Heat cap
-        slot_budget = rem_heat
-        primary_budgets: list[float] = []
-        while slot_budget >= MIN_SLOT_RISK_PCT and len(primary_budgets) < MAX_BATTLE_PICKS:
+        if is_burst:
+            selected, excluded = select_burst_candidates(scan_by_sym, strong_themes, held_syms, profile)
+        else:
+            selected, excluded = _select_battle_candidates(
+                scan_by_sym, strong_themes, held_syms,
+                as_of=as_of, check_earnings=check_earnings, earnings_days_map=earnings_days_map,
+                blocked_themes=set(ps.get("blockedThemes") or []),
+            )
+        slot_cap = int(profile.get("maxSlots") or MAX_BATTLE_PICKS)
+        slot_budget, primary_budgets = rem_heat, []
+        while slot_budget >= MIN_SLOT_RISK_PCT and len(primary_budgets) < slot_cap:
             alloc = round(min(default_risk, slot_budget), 2)
             primary_budgets.append(alloc)
             slot_budget = round(slot_budget - alloc, 2)
         max_slots = len(primary_budgets)
-
         for idx, item in enumerate(selected):
-            if idx < max_slots:
-                slot_code, slot_tier, s_risk = f"A{idx + 1}", "PRIMARY", primary_budgets[idx]
-            else:
-                slot_code, slot_tier, s_risk = f"B{idx - max_slots + 1}", "BACKUP", round(min(default_risk, rem_heat), 2)
-            picks.append(
-                _build_pick_card(
-                    item, slot_code=slot_code, slot_tier=slot_tier,
-                    slot_risk_pct=s_risk, ps=ps, prev_pick=prev_by_sym.get(item["symbol"]),
-                )
-            )
+            slot_code = f"A{idx + 1}" if idx < max_slots else f"B{idx - max_slots + 1}"
+            slot_tier = "PRIMARY" if idx < max_slots else "BACKUP"
+            s_risk = primary_budgets[idx] if idx < max_slots else round(min(default_risk, rem_heat), 2)
+            picks.append(_build_pick_card(item, slot_code=slot_code, slot_tier=slot_tier, slot_risk_pct=s_risk, ps=ps, prev_pick=prev_by_sym.get(item["symbol"])))
         mode = "ACTIVE_HUNT" if picks else "NO_QUALIFIED_SETUP"
         mode_note = (
-            f"今日锁定 {len(picks)} 只高胜率狙击标的（主攻槽位 {min(max_slots, len(picks))} 个，单槽风险 ≤{default_risk:.2f}%，总剩余预算 {rem_heat:.2f}%）。"
-            if picks
-            else "当前无满足低乖离/高弹性/非财报雷的完美结构，宁缺毋滥、空仓等待。"
+            f"[{profile['shortName']}] 锁定 {len(picks)} 只高爆发标的（主攻 {min(max_slots, len(picks))} 槽 · 单笔风险 ≤{default_risk:.2f}% · 剩余 {rem_heat:.2f}%）。"
+            if picks else f"[{profile['shortName']}] 当前无符合高确定性标准的标的，宁缺毋滥、空仓等待。"
         )
-
     used_slots = sum(1 for p in picks if p["state"] == "FILLED")
     doc: dict[str, Any] = {
-        "date": trade_date, "asOfDaily": as_of,
+        "date": trade_date, "asOfDaily": as_of, "strategyProfile": profile["id"], "strategyName": profile["name"],
         "generatedAt": now_ny.strftime("%Y-%m-%d %H:%M ET"),
         "refreshedAt": existing_doc.get("refreshedAt", ""),
         "mode": mode, "modeNote": mode_note, "regime": reg_data["regime"],
@@ -336,7 +333,8 @@ def refresh_battle_live(
     moves_override: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Poll live quotes for <=4 battle picks & open positions, update states, and return newly triggered alerts."""
-    doc, _ = load_battle_plan(trade_date, base_dir=base_dir)
+    target_date = trade_date or ny_today_str()
+    doc, _ = load_battle_plan(target_date, base_dir=base_dir, strict_date=True)
     if not doc:
         doc = generate_battle_plan(use_cache=True, check_earnings=False, save=save, base_dir=base_dir)
 
@@ -394,7 +392,7 @@ def refresh_battle_live(
                 alerted[a_key] = p_state
                 new_alerts.append(p_msg)
 
-    doc["refreshedAt"] = datetime.now(NY_TZ).strftime("%Y-%m-%d %H:%M ET")
+    doc["refreshedAt"] = ny_now_str("%Y-%m-%d %H:%M ET")
     doc["positionAlerts"] = pos_alerts
     doc["alertedStates"] = alerted
     if save:
@@ -444,11 +442,19 @@ def mark_pick_filled(
             }
             for p in positions:
                 if str(p.get("symbol", "")).upper() == sym:
-                    p.update(rec)
+                    old_sh, old_ep = float(p.get("shares", 0)), float(p.get("entryPrice", eff_price))
+                    tot_sh = round(old_sh + eff_shares, 4)
+                    avg_ep = round((old_sh * old_ep + eff_shares * eff_price) / tot_sh, 2) if tot_sh > 0 else eff_price
+                    p["shares"] = int(round(tot_sh)) if abs(tot_sh - round(tot_sh)) < 1e-4 else tot_sh
+                    p["entryPrice"] = avg_ep
+                    p["stopPrice"] = round(max(float(p.get("stopPrice", eff_stop)), eff_stop), 2)
+                    p.setdefault("initialStop", eff_stop)
+                    p.setdefault("entryDate", trade_date)
+                    p["note"] = note.strip() or f"{p.get('note', '')} + {target['slot']}".strip(" +")
                     break
             else:
                 positions.append(rec)
-            cfg["updatedAt"] = datetime.now().strftime("%Y-%m-%d")
+            cfg["updatedAt"] = ny_today_str()
             cfg["positions"] = positions
 
         mutate_positions_config(_add_pos, path=positions_path)
@@ -457,7 +463,7 @@ def mark_pick_filled(
         target["stateLabel"] = "✅ 已成交·转入持仓"
         target["fillPrice"] = eff_price
         target["filledShares"] = eff_shares
-        target["filledAt"] = datetime.now(NY_TZ).strftime("%Y-%m-%d %H:%M ET")
+        target["filledAt"] = ny_now_str("%Y-%m-%d %H:%M ET")
         used = sum(1 for p in doc.get("picks", []) if p.get("state") == "FILLED")
         budget = doc.setdefault("budget", {})
         budget["usedSlots"] = used

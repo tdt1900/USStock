@@ -6,12 +6,13 @@
     <div class="subtitle">美股护城河核心池（ADR20% ≥ 2.2%）波段复盘、持仓风控与 thinkorswim 下单工作台</div>
   </div>
   <div class="hdr-right">
+    <a class="btn" href="/battle">🎯 今日作战台{% if latest_battle and latest_battle.picks %} ({{ latest_battle.picks|length }}/4){% endif %}</a>
     {% if latest_doc %}
-    <a class="btn" href="/daily?date={{ latest_doc.date }}">打开最新日复盘 ({{ latest_doc.date }})</a>
-    <a class="btn btn-alt" href="/premarket">盘前雷达</a>
+    <a class="btn btn-alt" href="/daily?date={{ latest_doc.date }}">日复盘 ({{ latest_doc.date }})</a>
+    <a class="btn btn-alt" href="/premarket">盘前雷达{% if latest_pm_alerts %} ({{ latest_pm_alerts }}){% endif %}</a>
     <a class="btn btn-alt" href="/api/tos-watchlist">导出 ToS Watchlist</a>
     {% else %}
-    <a class="btn btn-alt" href="/premarket">盘前雷达</a>
+    <a class="btn btn-alt" href="/premarket">盘前雷达{% if latest_pm_alerts %} ({{ latest_pm_alerts }}){% endif %}</a>
     {% endif %}
   </div>
 </header>
@@ -24,8 +25,8 @@
     <div class="stat-val {% if st == 'GREEN' %}pos{% elif st == 'RED' %}neg{% else %}warn{% endif %}">{{ latest_doc.regime.label }}</div>
     <div class="stat-meta">仓位上限 {{ latest_doc.regime.maxExposure }} · VIX {{ "%.2f"|format(latest_doc.regime.vix) }}</div>
     {% else %}
-    <div class="stat-val muted">暂无数据</div>
-    <div class="stat-meta">请先完成一次日复盘 JSON 归档</div>
+    <div class="stat-val muted">暂无快照</div>
+    <div class="stat-meta"><button class="btn btn-xs" type="button" id="btnGenDailyHome" onclick="genDailySnapshot()">⚡ 一键生成今日盘面快照</button></div>
     {% endif %}
   </div>
   <div class="stat-card">
@@ -55,6 +56,14 @@
         <span class="{{ 'pos' if open_heat < max_heat else 'neg' }}">{{ '✅ 剩余 ' ~ "%.2f"|format(max_heat - open_heat) ~ '%' if open_heat < max_heat else '🔒 已触及风险红线' }}</span>
       </div>
       <div class="heat-track"><div class="heat-fill {{ bar_cls }}" style="width:{{ '%.1f'|format(heat_pct) }}%"></div></div>
+      {% if theme_heat_map %}
+      <div class="sub-line" style="margin-top:6px;">
+        题材在险 (上限 {{ "%.1f"|format(positions_cfg.maxThemeHeatPct or 1.5) }}%):
+        {% for th, hp in theme_heat_map.items() %}
+        <span class="badge {% if th in blocked_themes %}badge-red{% else %}badge-gray{% endif %}" style="margin-left:4px;">{{ th }} {{ "%.2f"|format(hp) }}%</span>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
     {% if positions_preview %}
     <div class="tbl-wrap">
@@ -78,12 +87,25 @@
   </section>
 
   <section class="card">
-    <h2>最新 Focus List &amp; 盘前入口
+    <h2>今日作战单 &amp; Focus List
       <span class="btn-row" style="margin-top:0;">
+        <a class="btn btn-alt" href="/battle" style="padding:3px 9px;font-size:11.5px;">作战台{% if latest_battle %} ({{ latest_battle.date }}){% endif %}</a>
         <a class="btn btn-alt" href="/premarket" style="padding:3px 9px;font-size:11.5px;">盘前雷达{% if latest_premarket %} ({{ latest_premarket }}){% endif %}</a>
         <a class="btn btn-alt" href="/weekly" style="padding:3px 9px;font-size:11.5px;">周复盘{% if latest_weekly %} ({{ latest_weekly }}){% endif %}</a>
       </span>
     </h2>
+    {% if latest_battle and latest_battle.picks %}
+    <div style="margin-bottom:10px;padding:8px 10px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;font-size:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong>🎯 今日狙击标的 ({{ latest_battle.picks|length }}/4 · {{ latest_battle.mode }})</strong>
+        <a href="/battle?date={{ latest_battle.date }}" style="color:var(--blue);text-decoration:none;">去执行 →</a>
+      </div>
+      {% for bp in latest_battle.picks %}
+      <span class="ticker" data-sym="{{ bp.symbol }}">{{ bp.slot }}:{{ bp.symbol }}</span>
+      <span class="badge {% if bp.state == 'TRIGGERED' %}badge-green{% elif bp.state == 'FILLED' %}badge-blue{% elif bp.state in ('CHASING_VOID','INVALIDATED') %}badge-red{% else %}badge-amber{% endif %}" style="margin-right:6px;">{{ bp.stateLabel }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% if opening_order %}
     <div style="margin-bottom:10px;font-size:12.5px;">
       <span class="muted" style="margin-right:6px;">开盘优先盯盘:</span>
@@ -114,6 +136,19 @@
 </div>
 
 <section class="card">
+  <h2>★ 我的自选观察池<span class="hint">在选股池或诊断抽屉点星即可置顶追踪</span></h2>
+  {% if watchlist %}
+  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+    {% for w in watchlist %}
+    <span class="ticker" data-sym="{{ w.symbol }}" onclick="if(window.openStockDrawer)openStockDrawer('{{ w.symbol }}')">★ {{ w.symbol }}</span>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-box">暂无自选标的，按 <code>⌘K</code> 搜索任意股票或前往 <a href="/universe" style="color:var(--blue);">Top 100 选股筛查器</a> 加星置顶。</div>
+  {% endif %}
+</section>
+
+<section class="card">
   <h2>历史日复盘归档<span class="hint">点击日期直接进入交互式日复盘看板</span></h2>
   <div class="tbl-wrap">
     <table>
@@ -141,4 +176,28 @@
     </table>
   </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function genDailySnapshot() {
+  var btn = document.getElementById('btnGenDailyHome');
+  if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+  fetch('/api/daily/generate', { method: 'POST' })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d.taskId) { if (btn) { btn.disabled = false; btn.textContent = '⚡ 一键生成今日盘面快照'; } return; }
+      var poll = setInterval(function(){
+        fetch('/api/tasks/' + encodeURIComponent(d.taskId)).then(function(r){ return r.json(); }).then(function(t){
+          if (t.status === 'done') { clearInterval(poll); location.reload(); }
+          else if (t.status === 'failed') {
+            clearInterval(poll);
+            if (window.usstockToast) usstockToast('生成失败: ' + (t.error || ''));
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ 一键生成今日盘面快照'; }
+          }
+        }).catch(function(){});
+      }, 1500);
+    }).catch(function(){ if (btn) { btn.disabled = false; btn.textContent = '⚡ 一键生成今日盘面快照'; } });
+}
+</script>
 {% endblock %}

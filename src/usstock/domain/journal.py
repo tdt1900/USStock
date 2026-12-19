@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from usstock.core.io import JOURNAL_DIR, atomic_write_json, file_lock, read_json
+from usstock.market.calendar import ny_now_str, ny_today_str
 
 JOURNAL_PATH = JOURNAL_DIR / "trades.json"
 
@@ -136,7 +137,7 @@ def load_journal_lots(path: Path | None = None) -> list[dict[str, Any]]:
 
 def save_journal_lots(lots: list[dict[str, Any]], path: Path | None = None) -> Path:
     target = path or JOURNAL_PATH
-    payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": lots}
+    payload = {"updatedAt": ny_now_str(), "lots": lots}
     with file_lock(target.with_suffix(".lock")):
         return atomic_write_json(target, payload)
 
@@ -146,7 +147,7 @@ def append_journal_lot(lot: dict[str, Any], *, path: Path | None = None) -> Path
     with file_lock(target.with_suffix(".lock")):
         lots = load_journal_lots(target)
         lots.append(lot)
-        payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": lots}
+        payload = {"updatedAt": ny_now_str(), "lots": lots}
         return atomic_write_json(target, payload)
 
 
@@ -158,7 +159,7 @@ def delete_journal_trade(trade_id: str, *, path: Path | None = None) -> int:
         kept = [lot for lot in lots if str(lot.get("trade_id", "")).strip() != tid]
         removed = len(lots) - len(kept)
         if removed:
-            payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": kept}
+            payload = {"updatedAt": ny_now_str(), "lots": kept}
             atomic_write_json(target, payload)
         return removed
 
@@ -180,6 +181,7 @@ def import_journal_csv_text(raw_text: str, *, path: Path | None = None) -> int:
         & (df["symbol"].astype(str).str.strip() != "")
         & pd.to_datetime(df["entry_date"], errors="coerce").notna()
         & pd.to_datetime(df["exit_date"], errors="coerce").notna()
+        & (pd.to_datetime(df["exit_date"], errors="coerce") >= pd.to_datetime(df["entry_date"], errors="coerce"))
     )
     for col in ("shares", "entry_price", "exit_price"):
         nums = pd.to_numeric(df[col], errors="coerce")
@@ -203,7 +205,7 @@ def import_journal_csv_text(raw_text: str, *, path: Path | None = None) -> int:
             lots.append(clean)
             added += 1
         if added:
-            payload = {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": lots}
+            payload = {"updatedAt": ny_now_str(), "lots": lots}
             atomic_write_json(target, payload)
         return added
 
@@ -263,7 +265,7 @@ def _parse_exec_date(raw: str) -> str:
             return datetime.strptime(txt, fmt).strftime("%Y-%m-%d")
         except ValueError:
             continue
-    return txt[:10] if len(txt) >= 10 else datetime.now().strftime("%Y-%m-%d")
+    return txt[:10] if len(txt) >= 10 else ny_today_str()
 
 
 def reconcile_tos_fills_to_lots(
@@ -333,5 +335,5 @@ def reconcile_tos_fills_to_lots(
             existing.append(item)
             added += 1
         if added:
-            atomic_write_json(target, {"updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "lots": existing})
+            atomic_write_json(target, {"updatedAt": ny_now_str(), "lots": existing})
         return added

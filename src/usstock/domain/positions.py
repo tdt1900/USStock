@@ -3,28 +3,31 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from usstock.core.io import DATA_DIR, atomic_write_json, file_lock, read_json
+from usstock.domain.strategies import DEFAULT_STRATEGY_ID, evaluate_burst_exit, get_strategy_profile
 from usstock.domain.universe import build_moat_map, build_stock_themes_map, load_themes_config, load_universe_config
+from usstock.market.calendar import ny_today_str
 from usstock.market.indicators import detect_setups
 
 POSITIONS_PATH = DATA_DIR / "positions.json"
 
 
 def default_positions_config() -> dict[str, Any]:
+    prof = get_strategy_profile(DEFAULT_STRATEGY_ID)
     return {
-        "updatedAt": datetime.now().strftime("%Y-%m-%d"),
+        "updatedAt": ny_today_str(),
+        "strategyProfile": prof["id"],
         "accountEquity": 100000.0,
-        "defaultRiskPct": 0.85,
-        "maxOpenHeatPct": 3.0,
-        "maxThemeHeatPct": 1.5,
-        "maxSinglePosPct": 30.0,
-        "lockProfitR": 2.0,
+        "defaultRiskPct": prof["defaultRiskPct"],
+        "maxOpenHeatPct": prof["maxOpenHeatPct"],
+        "maxThemeHeatPct": prof["maxThemeHeatPct"],
+        "maxSinglePosPct": prof["maxSinglePosPct"],
+        "lockProfitR": prof["lockProfitR"],
         "positions": [],
     }
 
@@ -193,24 +196,33 @@ def evaluate_portfolio(
         entry_date_str = item.get("entryDate")
         days_held = int((df.index > pd.Timestamp(entry_date_str)).sum()) if (entry_date_str and df is not None and not df.empty) else 0
         low3 = float(df["Low"].tail(3).min()) if (df is not None and not df.empty) else stop
-
-        v_code, v_label, tos_cmd, reason = _decide_action(
-            sym=sym, shares=shares, entry=entry, stop=stop, close=close,
-            pct1d=float(info.get("pct_1d") or 0.0),
-            ema10=float(info.get("ema10") or close),
-            ema20=float(info.get("ema20") or close),
-            ema21=float(info.get("ema21") or close),
-            rvol=float(info.get("rvol") or 1.0),
-            dist_atr=float(info.get("dist_ema20_atr") or 0.0),
-            is_risk_free=is_free, unrealized_r=unrealized_r, unrealized_pct=unrealized_pct,
-            lock_r=lock_r, lock_target=lock_target, days_held=days_held,
-            days_to_earn=earnings_map.get(sym), low3=low3,
+        low_prev = float(df["Low"].iloc[-2]) if (df is not None and len(df) >= 2) else stop
+        raw_prof = pos_cfg.get("strategyProfile")
+        profile = get_strategy_profile(raw_prof if raw_prof else "CLASSIC_MOAT")
+        burst_verdict = evaluate_burst_exit(
+            sym=sym, shares_txt=_fmt_qty(shares), entry=entry, stop=stop, close=close,
+            days_held=days_held, low_prev=low_prev, profile=profile,
         )
+        if burst_verdict is not None:
+            v_code, v_label, tos_cmd, reason = burst_verdict
+        else:
+            v_code, v_label, tos_cmd, reason = _decide_action(
+                sym=sym, shares=shares, entry=entry, stop=stop, close=close,
+                pct1d=float(info.get("pct_1d") or 0.0),
+                ema10=float(info.get("ema10") or close),
+                ema20=float(info.get("ema20") or close),
+                ema21=float(info.get("ema21") or close),
+                rvol=float(info.get("rvol") or 1.0),
+                dist_atr=float(info.get("dist_ema20_atr") or 0.0),
+                is_risk_free=is_free, unrealized_r=unrealized_r, unrealized_pct=unrealized_pct,
+                lock_r=lock_r, lock_target=lock_target, days_held=days_held,
+                days_to_earn=earnings_map.get(sym), low3=low3,
+            )
         sym_themes = themes_map.get(sym, [])
         held_themes.extend(sym_themes)
         if not is_free and open_risk_dollars > 0 and sym_themes:
-            primary_th = sym_themes[0]
-            theme_risk_dollars[primary_th] = theme_risk_dollars.get(primary_th, 0.0) + open_risk_dollars
+            for th in dict.fromkeys(sym_themes[:2]):
+                theme_risk_dollars[th] = theme_risk_dollars.get(th, 0.0) + open_risk_dollars
         evaluated.append(
             {
                 "symbol": sym,
@@ -275,3 +287,83 @@ def evaluate_portfolio(
         },
         "positions": evaluated,
     }
+
+
+def move_position_stop(
+    symbol: str,
+    new_stop_price: float,
+    *,
+    note: str = "",
+    path: Path | None = None,
+) -> dict[str, Any]:
+    """Update stopPrice for an existing open position (supports one-click Free-Roll breakeven move)."""
+    sym = symbol.upper().strip()
+    target_stop = round(float(new_stop_price), 2)
+    if target_stop <= 0:
+        raise ValueError("新止损价必须大于 0")
+
+    def _mutate(cfg: dict[str, Any]) -> dict[str, Any]:
+        for p in cfg.get("positions") or []:
+            if str(p.get("symbol", "")).upper() == sym:
+                entry = float(p["entryPrice"])
+                p.setdefault("initialStop", float(p["stopPrice"]) if float(p["stopPrice"]) < entry else round(entry * 0.965, 2))
+                p["stopPrice"] = target_stop
+                if note.strip():
+                    p["note"] = note.strip()
+                cfg["updatedAt"] = ny_today_str()
+                return dict(p)
+        raise ValueError(f"未找到持仓标的 {sym}")
+
+    return mutate_positions_config(_mutate, path=path)
+
+
+def scale_out_position(
+    symbol: str,
+    sell_shares: float,
+    *,
+    move_stop_to_be: bool = True,
+    note: str = "",
+    path: Path | None = None,
+) -> dict[str, Any]:
+    """Reduce an open position by sell_shares, optionally pushing remaining stop to breakeven (Free Roll)."""
+    sym = symbol.upper().strip()
+    qty = round(float(sell_shares), 4)
+    if qty <= 0:
+        raise ValueError("减仓股数必须大于 0")
+
+    def _mutate(cfg: dict[str, Any]) -> dict[str, Any]:
+        positions = list(cfg.get("positions") or [])
+        for idx, p in enumerate(positions):
+            if str(p.get("symbol", "")).upper() != sym:
+                continue
+            cur_shares = float(p["shares"])
+            if qty > cur_shares + 1e-6:
+                raise ValueError(f"减仓股数 ({qty}) 超过当前持仓 ({cur_shares})")
+            entry = float(p["entryPrice"])
+            init_stop = float(p.get("initialStop") or (float(p["stopPrice"]) if float(p["stopPrice"]) < entry else round(entry * 0.965, 2)))
+            entry_date = str(p.get("entryDate") or ny_today_str())
+            rem = max(0.0, round(cur_shares - qty, 4))
+            actual_sell = round(cur_shares - rem, 4)
+            if rem <= 1e-4:
+                positions.pop(idx)
+            else:
+                p["shares"] = int(round(rem)) if abs(rem - round(rem)) < 1e-4 else rem
+                p["initialStop"] = init_stop
+                if move_stop_to_be:
+                    p["stopPrice"] = round(max(float(p["stopPrice"]), entry), 2)
+                if note.strip():
+                    p["note"] = note.strip()
+            cfg["positions"] = positions
+            cfg["updatedAt"] = ny_today_str()
+            return {
+                "symbol": sym,
+                "soldShares": int(round(actual_sell)) if abs(actual_sell - round(actual_sell)) < 1e-4 else actual_sell,
+                "remainingShares": int(round(rem)) if abs(rem - round(rem)) < 1e-4 else rem,
+                "entryPrice": round(entry, 2),
+                "initialStop": round(init_stop, 2),
+                "entryDate": entry_date,
+                "newStop": round(float(p["stopPrice"]), 2) if rem > 1e-4 else None,
+            }
+        raise ValueError(f"未找到持仓标的 {sym}")
+
+    return mutate_positions_config(_mutate, path=path)

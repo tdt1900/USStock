@@ -15,6 +15,7 @@ from usstock.domain.battle import (
     MAX_BATTLE_PICKS,
     _select_battle_candidates,
     evaluate_pick_live_state,
+    load_battle_plan,
     mark_pick_filled,
     mark_pick_skipped,
     refresh_battle_live,
@@ -237,6 +238,42 @@ class TestBattleAndBroker(unittest.TestCase):
                 r_brokers = client.get("/api/brokers")
                 self.assertEqual(r_brokers.status_code, 200)
                 self.assertEqual(len(r_brokers.json()["brokers"]), 3)
+
+    def test_refresh_strict_date_and_weighted_fill_merge(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "battle"
+            pos_file = Path(td) / "positions.json"
+            atomic_write_json(bdir / "2020-01-02.json", _sample_battle_doc("2020-01-02"))
+            atomic_write_json(
+                pos_file,
+                {
+                    "updatedAt": "2026-12-18",
+                    "accountEquity": 100000.0,
+                    "defaultRiskPct": 0.85,
+                    "maxOpenHeatPct": 3.0,
+                    "maxSinglePosPct": 30.0,
+                    "lockProfitR": 2.0,
+                    "positions": [
+                        {"symbol": "NVDA", "shares": 100, "entryPrice": 90.0, "stopPrice": 85.0, "initialStop": 84.0, "entryDate": "2026-12-10"}
+                    ],
+                },
+            )
+            # strict_date=True must NOT return yesterday's doc when target date is missing
+            missing_doc, _ = load_battle_plan("2026-12-19", base_dir=bdir, strict_date=True)
+            self.assertIsNone(missing_doc)
+
+            # Repeat fill on already-held NVDA merges weighted shares & entry while keeping original initialStop
+            atomic_write_json(bdir / "2026-12-19.json", _sample_battle_doc("2026-12-19"))
+            mark_pick_filled(
+                "2026-12-19", "NVDA", fill_price=110.0, shares=100, stop_price=96.5, base_dir=bdir, positions_path=pos_file
+            )
+            pos_cfg = read_json(pos_file)
+            nvda = next(p for p in pos_cfg["positions"] if p["symbol"] == "NVDA")
+            self.assertEqual(nvda["shares"], 200)
+            self.assertEqual(nvda["entryPrice"], 100.0)
+            self.assertEqual(nvda["stopPrice"], 96.5)
+            self.assertEqual(nvda["initialStop"], 84.0)
+            self.assertEqual(nvda["entryDate"], "2026-12-10")
 
 
 if __name__ == "__main__":

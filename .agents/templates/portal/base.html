@@ -17,12 +17,15 @@
       {% endfor %}
     </div>
     <form class="nav-search" onsubmit="event.preventDefault();var v=this.sym.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}">
-      <input name="sym" placeholder="诊断代码..." autocomplete="off">
-      <button class="btn btn-alt" type="submit" style="padding:5px 9px;font-size:12px;">🔍</button>
+      <span id="mktPill" class="mkt-pill mkt-{{ market_status.phase }}" title="{{ market_status.etTime }} · {{ market_status.countdownLabel }} {{ market_status.countdown }}">
+        <span class="mkt-dot"></span>
+        <span>{{ market_status.label }}</span>
+        <span id="mktClock" class="mkt-et-hide">{{ market_status.etShort }}</span>
+        <span class="muted" id="mktCd">{{ market_status.countdownLabel }} {{ market_status.countdown }}</span>
+      </span>
+      <input name="sym" placeholder="代码..." autocomplete="off">
+      <button class="btn btn-alt" type="button" onclick="window.openCmdK&&openCmdK()" style="padding:5px 8px;font-size:11.5px;">⌘K</button>
     </form>
-    {% if auth_enabled %}
-    <a class="btn btn-alt" href="/logout" style="font-size:12px;padding:5px 9px;">退出</a>
-    {% endif %}
   </nav>
 </div>
 
@@ -38,7 +41,14 @@
 <footer class="foot">USStock · 美股护城河高弹性波段工作台 · 单击代码高亮，双击打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
 </main>
 
+<script src="/assets/charts.js"></script>
 {% include "portal/stock_drawer.html" %}
+<div id="cmdkMask" class="cmdk-mask" onclick="if(event.target===this)closeCmdK()">
+  <div class="cmdk-box">
+    <input id="cmdkInput" placeholder="输入股票代码诊断，或搜索页面 / 指令 (如 NVDA, battle, positions)..." autocomplete="off">
+    <div id="cmdkList" class="cmdk-list"></div>
+  </div>
+</div>
 <div id="toast" class="toast"></div>
 <script>
 (function(){
@@ -99,12 +109,72 @@
     document.body.removeChild(ta);
   }
 
+  var CMDK_ITEMS = [
+    { label: '🎯 今日实盘作战台', hint: '/battle', href: '/battle' },
+    { label: '📊 盘后日复盘看板', hint: '/daily', href: '/daily' },
+    { label: '⚡ 盘前雷达与 EP 跳空', hint: '/premarket', href: '/premarket' },
+    { label: '💼 持仓风控与实盘账本', hint: '/positions', href: '/positions' },
+    { label: '📈 Top 100 RS 选股筛查器', hint: '/universe', href: '/universe' },
+    { label: '🧪 路径感知回测与归因', hint: '/backtest', href: '/backtest' },
+    { label: '🛠 作业健康与审计', hint: '/health', href: '/health' },
+    { label: '🔑 密钥与飞书告警设置', hint: '/settings', href: '/settings' }
+  ];
+  function renderCmdK(q) {
+    var list = document.getElementById('cmdkList');
+    if (!list) return;
+    var term = (q || '').trim();
+    var up = term.toUpperCase();
+    var html = '';
+    if (/^[A-Z][A-Z0-9.\-]{0,6}$/.test(up)) {
+      html += '<div class="cmdk-item" onclick="closeCmdK();openStockDrawer(\'' + up + '\')"><span>📈 打开 <b>' + up + '</b> K线诊断与 ToS 算仓</span><span class="muted">Enter</span></div>';
+    }
+    CMDK_ITEMS.forEach(function(it){
+      if (!term || (it.label + ' ' + it.hint).toLowerCase().indexOf(term.toLowerCase()) !== -1) {
+        html += '<a class="cmdk-item" href="' + it.href + '"><span>' + it.label + '</span><span class="muted">' + it.hint + '</span></a>';
+      }
+    });
+    list.innerHTML = html || '<div class="empty-box" style="padding:12px;">无匹配项</div>';
+  }
+  window.openCmdK = function() {
+    var m = document.getElementById('cmdkMask'), inp = document.getElementById('cmdkInput');
+    if (!m || !inp) return;
+    m.classList.add('open'); inp.value = ''; renderCmdK(''); inp.focus();
+  };
+  window.closeCmdK = function() {
+    var m = document.getElementById('cmdkMask');
+    if (m) m.classList.remove('open');
+  };
+  var cInp = document.getElementById('cmdkInput');
+  if (cInp) {
+    cInp.addEventListener('input', function(){ renderCmdK(cInp.value); });
+    cInp.addEventListener('keydown', function(e){
+      if (e.key === 'Enter') {
+        var first = document.querySelector('#cmdkList .cmdk-item');
+        if (first) first.click();
+      }
+    });
+  }
   document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      window.openCmdK();
+      return;
+    }
     if (e.key === 'Escape') {
+      window.closeCmdK();
       if (window.closeStockDrawer) window.closeStockDrawer();
       if (activeSym) highlightSym(activeSym);
     }
   });
+  setInterval(function(){
+    fetch('/api/market-status').then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
+      if (!m) return;
+      var p = document.getElementById('mktPill'), cl = document.getElementById('mktClock'), cd = document.getElementById('mktCd');
+      if (p) p.className = 'mkt-pill mkt-' + m.phase;
+      if (cl) cl.textContent = m.etShort;
+      if (cd) cd.textContent = m.countdownLabel + ' ' + m.countdown;
+    }).catch(function(){});
+  }, 30000);
 
   var hb = document.getElementById('nav-system');
   if (hb && window.fetch) {

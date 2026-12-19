@@ -17,8 +17,8 @@
 # 本地启动 Web Portal（默认 http://127.0.0.1:8766）
 .venv/bin/python scripts/serve_portal.py --port 8766
 
-# 系统一键体检（语法 + 配置 + SSOT + 禁止离线 HTML 残留 + 全量单测）
-.venv/bin/python .agents/skills/us-swing-review/scripts/check_all.py
+# 系统一键体检（ruff + McCabe + _eng_guard + 配置 + SSOT + 全量单测）
+.venv/bin/python scripts/check_all.py
 
 # 一键部署至 VPS（23.94.70.80:8444，与 fuppan :8443 隔离共存）
 bash deploy/deploy-vps.sh --host 23.94.70.80 --sync-data
@@ -26,12 +26,13 @@ bash deploy/deploy-vps.sh --host 23.94.70.80 --sync-data
 
 ## 对话触发指令速查
 
-| 交易场景 | 示例说法 | 对应 Skill / 页面 |
+| 交易场景 | 示例说法 | 对应 Skill / CLI / 页面 |
 | :--- | :--- | :--- |
-| **每日收盘复盘（审老仓 + 扫龙头 + ToS 看板）** | 做今天的盘后复盘、看看手上的票明天走还是留 | [us-swing-review](.agents/skills/us-swing-review/SKILL.md) / Portal `/daily` |
-| **同步 thinkorswim 导出持仓 CSV** | 把这份 ToS AccountStatement.csv 同步到持仓里 | `sync_tos_csv.py` / Portal `/positions` |
-| **单股深度诊断 & ToS OCO 条件单生成** | 诊断一下 SPOT，给出 ToS 括号条件单参数 | `stock_deep_dive.py` |
-| **美股盘前极速体检 & 真量 EP 雷达** | 美股盘前预览、看看持仓和 Focus List 盘前承接 | [us-premarket-preview](.agents/skills/us-premarket-preview/SKILL.md) / Portal `/premarket` |
-| **周末复盘 & 下周财报事件地图** | 美股周复盘、本周错过的牛股与下周财报日历 | [us-weekly-review](.agents/skills/us-weekly-review/SKILL.md) / Portal `/weekly` |
-| **更新护城河高弹性 Top 100 股票池** | 更新 Top 100 护城河股票池 | `build_universe.py` / Portal `/universe` |
-| **多批次分批止盈日志复盘 & 一键体检** | 复盘我的交易日志、跑一下系统体检 | `journal_review.py` / `check_all.py` |
+| **今日实盘作战台（严格 <5 只 + 状态机）** | 生成今日作战单、盘中盯盘刷新 | `scripts/battle.py` / Portal `/battle` |
+| **每日收盘复盘（审老仓 + 扫龙头 + ToS 看板）** | 做今天的盘后复盘、看看手上的票明天走还是留 | [us-swing-review](.agents/skills/us-swing-review/SKILL.md) / `scripts/daily_review.py` / Portal `/daily` |
+| **同步 thinkorswim 导出持仓 CSV** | 把这份 ToS AccountStatement.csv 同步到持仓里 | `scripts/sync_tos.py` / Portal `/positions` |
+| **单股深度诊断 & ToS OCO 条件单生成** | 诊断一下 SPOT，给出 ToS 括号条件单参数 | `scripts/deep_dive.py` / 全局诊断抽屉 |
+| **美股盘前极速体检 & 真量 EP 雷达** | 美股盘前预览、看看持仓和 Focus List 盘前承接 | [us-premarket-preview](.agents/skills/us-premarket-preview/SKILL.md) / `scripts/premarket.py` / Portal `/premarket` |
+| **周末复盘 & 下周财报事件地图** | 美股周复盘、本周错过的牛股与下周财报日历 | [us-weekly-review](.agents/skills/us-weekly-review/SKILL.md) / `scripts/weekly.py` / Portal `/weekly` |
+| **更新护城河高弹性 Top 100 股票池** | 更新 Top 100 护城河股票池 | `scripts/build_universe.py` / Portal `/universe` |
+| **定时作业调度 & 系统一键体检** | 跑一下定时任务、跑一下系统体检 | `scripts/job_runner.py` / `scripts/check_all.py` |

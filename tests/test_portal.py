@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -193,6 +194,89 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertEqual(client.get("/").status_code, 200)
             self.assertIn("+2.5R 目标", pos_html)
             self.assertIn("$125.00", pos_html)
+
+    def test_position_stop_breakeven_scale_out_and_theme_heat_config(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pfile = Path(td) / "positions.json"
+            jfile = Path(td) / "trades.json"
+            pfile.write_text(
+                json.dumps(
+                    {
+                        "updatedAt": "2026-12-18",
+                        "accountEquity": 100000.0,
+                        "defaultRiskPct": 0.85,
+                        "maxOpenHeatPct": 3.0,
+                        "maxThemeHeatPct": 1.5,
+                        "maxSinglePosPct": 30.0,
+                        "lockProfitR": 2.0,
+                        "positions": [
+                            {"symbol": "NVDA", "shares": 100, "entryPrice": 100.0, "stopPrice": 95.0, "initialStop": 95.0, "entryDate": "2026-12-10"}
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+                mock.patch("usstock.domain.positions.POSITIONS_PATH", pfile),
+                mock.patch("usstock.domain.journal.JOURNAL_PATH", jfile),
+            ):
+                client = TestClient(self.app)
+                r_cfg = client.post(
+                    "/positions/config",
+                    data={
+                        "accountEquity": "120000",
+                        "defaultRiskPct": "0.8",
+                        "maxOpenHeatPct": "3.0",
+                        "maxThemeHeatPct": "1.2",
+                        "maxSinglePosPct": "25",
+                        "lockProfitR": "2.2",
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(r_cfg.status_code, 303)
+                self.assertEqual(json.loads(pfile.read_text(encoding="utf-8"))["maxThemeHeatPct"], 1.2)
+
+                # One-click Free-Roll breakeven
+                r_be = client.post("/positions/stop", data={"symbol": "NVDA", "mode": "breakeven"}, follow_redirects=False)
+                self.assertEqual(r_be.status_code, 303)
+                pos_after_be = json.loads(pfile.read_text(encoding="utf-8"))["positions"][0]
+                self.assertEqual(pos_after_be["stopPrice"], 100.0)
+
+                # Scale out half -> updates shares & writes journal lot
+                r_so = client.post(
+                    "/positions/scale-out",
+                    data={"symbol": "NVDA", "sell_shares": "50", "exit_price": "112.0", "move_to_be": "1"},
+                    follow_redirects=False,
+                )
+                self.assertEqual(r_so.status_code, 303)
+                pos_after_so = json.loads(pfile.read_text(encoding="utf-8"))["positions"][0]
+                self.assertEqual(pos_after_so["shares"], 50)
+                lots = json.loads(jfile.read_text(encoding="utf-8"))["lots"]
+                self.assertEqual(len(lots), 1)
+                self.assertEqual(lots[0]["exit_price"], 112.0)
+
+                # Reject invalid exit_date < entry_date in journal_add
+                r_bad_j = client.post(
+                    "/journal/add",
+                    data={
+                        "trade_id": "BAD-DATE",
+                        "symbol": "NVDA",
+                        "entry_date": "2026-12-15",
+                        "exit_date": "2026-12-10",
+                        "shares": "10",
+                        "entry_price": "100",
+                        "initial_stop": "95",
+                        "exit_price": "105",
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(r_bad_j.status_code, 303)
+                self.assertEqual(len(json.loads(jfile.read_text(encoding="utf-8"))["lots"]), 1)
+
+                # Backtest & home cockpit smoke checks
+                self.assertIn("今日作战台", client.get("/").text)
+                self.assertIn("已成交 / 成交率", client.get("/backtest").text)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import pickle
+import tempfile
 import time as time_mod
 from datetime import time
 from pathlib import Path
@@ -15,6 +17,7 @@ from usstock.core.io import CACHE_DIR
 from usstock.market.calendar import NY_TZ, get_us_session_cache_key
 
 INTRADAY_CACHE_TTL_SEC = 300.0
+_MEM_CACHE: dict[str, tuple[float, dict[str, pd.DataFrame]]] = {}
 
 
 def prune_old_cache(max_age_days: int = 7, *, cache_dir: Path | None = None) -> int:
@@ -35,16 +38,31 @@ def prune_old_cache(max_age_days: int = 7, *, cache_dir: Path | None = None) -> 
     return removed
 
 
+_OHLCV_COLS = ("Open", "High", "Low", "Close", "Volume")
+
+
+def flatten_ohlcv_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Flatten yfinance MultiIndex columns regardless of (field, ticker) vs (ticker, field) order."""
+    out = df.copy()
+    if isinstance(out.columns, pd.MultiIndex):
+        lvl0 = {str(x) for x in out.columns.get_level_values(0)}
+        lvl1 = {str(x) for x in out.columns.get_level_values(1)}
+        if "Close" in lvl0:
+            out.columns = [c[0] for c in out.columns]
+        elif "Close" in lvl1:
+            out.columns = [c[1] for c in out.columns]
+        else:
+            out.columns = [c[0] for c in out.columns]
+    return out
+
+
 def _normalize_single_df(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
-    out = df.copy()
-    if isinstance(out.columns, pd.MultiIndex):
-        out.columns = [c[0] for c in out.columns]
-    needed = ["Open", "High", "Low", "Close", "Volume"]
-    if not all(c in out.columns for c in needed):
+    out = flatten_ohlcv_columns(df)
+    if not all(c in out.columns for c in _OHLCV_COLS):
         return pd.DataFrame()
-    out = out[needed].dropna(subset=["Close"])
+    out = out[list(_OHLCV_COLS)].dropna(subset=["Close"])
     if out.index.tz is not None:
         out.index = out.index.tz_localize(None)
     return out
@@ -65,15 +83,41 @@ def _download_with_retry(**kwargs: Any) -> pd.DataFrame:
     return last_df
 
 
+def _atomic_save_pickle(cache_file: Path, payload: dict[str, pd.DataFrame]) -> None:
+    """Atomically write pickle cache via same-directory temp file + fsync + os.replace."""
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{cache_file.name}.", suffix=".tmp", dir=str(cache_file.parent))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            pickle.dump(payload, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, cache_file)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def _load_cache(cache_file: Path, *, max_age_sec: float | None = None) -> dict[str, pd.DataFrame]:
     if not cache_file.exists():
         return {}
     try:
-        if max_age_sec is not None and (time_mod.time() - cache_file.stat().st_mtime) > max_age_sec:
+        st = cache_file.stat()
+        if max_age_sec is not None and (time_mod.time() - st.st_mtime) > max_age_sec:
             return {}
+        key = str(cache_file)
+        hit = _MEM_CACHE.get(key)
+        if hit and hit[0] == st.st_mtime:
+            return dict(hit[1])
         with cache_file.open("rb") as fh:
             data = pickle.load(fh)
-        return data if isinstance(data, dict) else {}
+        if isinstance(data, dict):
+            _MEM_CACHE[key] = (st.st_mtime, data)
+            return dict(data)
+        return {}
     except Exception:
         return {}
 
@@ -121,8 +165,7 @@ def fetch_ohlcv_batch(
                             cached[sym] = df_sym
         if use_cache and cached:
             try:
-                with cache_file.open("wb") as fh:
-                    pickle.dump(cached, fh)
+                _atomic_save_pickle(cache_file, cached)
             except Exception:
                 pass
     return {t: cached[t] for t in unique_tickers if t in cached}
@@ -132,9 +175,7 @@ def extract_regular_vs_ext_move(df: pd.DataFrame, is_equity: bool = True) -> dic
     """Compute latest extended/intraday price strictly anchored to 16:00 ET regular session close."""
     if df is None or df.empty:
         return None
-    d = df.copy()
-    if isinstance(d.columns, pd.MultiIndex):
-        d.columns = [c[0] for c in d.columns]
+    d = flatten_ohlcv_columns(df)
     d = d.dropna(subset=["Close"])
     if len(d) < 2:
         return None

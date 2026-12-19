@@ -7,11 +7,14 @@ from typing import Any
 from usstock.core.db import recent_job_runs
 from usstock.core.io import BACKTEST_DIR, BATTLE_DIR, DAILY_DIR, DATA_DIR, PREMARKET_DIR, WEEKLY_DIR, list_json_dates, read_json
 from usstock.core.secrets_store import list_settings_view
+from usstock.domain.analytics import build_journal_analytics, build_universe_enriched, get_market_status, load_watchlist
+from usstock.domain.backtest import battle_execution_summary, summarize_backtest
 from usstock.domain.battle import load_battle_plan
 from usstock.domain.broker import list_broker_adapters
 from usstock.domain.journal import load_journal_lots, summarize_journal
 from usstock.domain.positions import load_positions_config
-from usstock.domain.universe import load_themes_config
+from usstock.domain.strategies import get_strategy_profile, list_strategy_profiles
+from usstock.domain.universe import build_stock_themes_map, load_themes_config
 from usstock.portal import templating, ui_tokens
 
 NAV_ITEMS = [
@@ -176,6 +179,62 @@ details.fold-card[open] > summary .fold-arrow { transform: rotate(90deg); color:
 details.fold-card[open] > summary { border-bottom: 1px solid var(--border); }
 details.fold-card .fold-body { padding: 14px 18px 16px; }
 .scroll-target { scroll-margin-top: 68px; }
+/* Pure-CSS Risk-Reward Ladder (Stop -> Entry -> Cap -> +2R -> +3R) */
+.rladder { margin-top: 6px; padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.rladder-track { position: relative; height: 8px; border-radius: 999px; background: linear-gradient(90deg, rgba(239,68,68,0.45) 0%, rgba(245,158,11,0.35) 35%, rgba(56,189,248,0.45) 68%, rgba(34,197,94,0.55) 100%); margin: 6px 0 4px; }
+.rladder-mark { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--muted); transform: translateX(-50%); }
+.rladder-mark.m-stop { background: var(--red); }
+.rladder-mark.m-entry { background: #fff; }
+.rladder-mark.m-lock { background: var(--blue); }
+.rladder-mark.m-live { top: -5px; width: 10px; height: 18px; border-radius: 4px; background: var(--green); border: 1px solid #052e16; box-shadow: 0 0 6px rgba(34,197,94,0.65); }
+.rladder-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; gap: 6px; }
+.inline-stop { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; }
+.inline-stop input { width: 78px; padding: 2px 6px; font-size: 11.5px; }
+.btn-xs { padding: 3px 8px; font-size: 11px; border-radius: 6px; }
+/* Market clock pill + Command Palette (Cmd+K) */
+.mkt-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 4px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mkt-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.mkt-OPEN .mkt-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.mkt-PRE .mkt-dot, .mkt-AFTER .mkt-dot { background: var(--amber); }
+.cmdk-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.62); z-index: 1100; display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.cmdk-mask.open { display: flex; }
+.cmdk-box { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
+.cmdk-box input { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font-size: 15px; padding: 14px 16px; outline: none; }
+.cmdk-list { max-height: 320px; overflow-y: auto; padding: 6px; }
+.cmdk-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text); text-decoration: none; }
+.cmdk-item:hover { background: var(--panel2); color: var(--blue); }
+.rs-pill { display: inline-block; min-width: 32px; text-align: center; padding: 2px 6px; border-radius: 6px; font-weight: 800; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rs-hi { background: var(--green-bg); color: var(--green); }
+.rs-mid { background: var(--blue-bg); color: var(--blue); }
+.rs-lo { background: rgba(156,163,175,0.14); color: var(--muted); }
+.star-btn { background: transparent; border: 0; cursor: pointer; font-size: 14px; color: var(--muted); padding: 0 4px; }
+.star-btn.pinned { color: #facc15; }
+/* Mobile & Tablet Responsive */
+@media (max-width: 960px) {
+  .topnav { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .nav-brand { border-right: 0; padding: 2px 4px 2px 0; font-size: 15px; order: 1; }
+  .nav-search { order: 2; flex: 1 1 auto; justify-content: flex-end; min-width: 0; gap: 5px; }
+  .nav-search input { width: 88px; max-width: 110px; font-size: 12px; padding: 4px 7px; }
+  .nav-search input:focus { width: 112px; }
+  .nav-logout { order: 2; padding: 4px 8px; font-size: 11.5px; }
+  .nav-links { order: 3; flex: 1 0 100%; border-top: 1px solid var(--border); padding-top: 6px; gap: 3px; }
+  .nav-links a { padding: 5px 10px; font-size: 12.5px; }
+  #mktCd { display: none; }
+  .mkt-pill { padding: 3px 8px; font-size: 11px; }
+}
+@media (max-width: 640px) {
+  .page-wrap { padding: 12px 12px 48px; }
+  h1 { font-size: 18px; }
+  .hdr-right { width: 100%; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-card { padding: 10px 12px; }
+  .stat-val { font-size: 17px; }
+  .grid-2, .callouts { grid-template-columns: 1fr; }
+  .drawer { width: 100vw; right: -100vw; }
+  .cmdk-mask { padding-top: 8vh; }
+  .nav-search input { width: 72px; }
+  .mkt-et-hide { display: none; }
+}
 """
 )
 
@@ -189,37 +248,54 @@ def base_ctx(active_nav: str, title: str, *, active_sub: str = "", auth_enabled:
         "sub_nav_items": SUB_NAV_GROUPS.get(active_nav, []),
         "common_css": COMMON_CSS,
         "auth_enabled": auth_enabled,
+        "market_status": get_market_status(),
     }
 
 
-def _enrich_positions(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], float, float, float]:
+def _enrich_positions(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], float, float, float, dict[str, float], list[str]]:
     equity = float(cfg.get("accountEquity", 100000.0) or 100000.0)
     max_heat = float(cfg.get("maxOpenHeatPct", 3.0) or 3.0)
+    max_theme_heat = float(cfg.get("maxThemeHeatPct", 1.5) or 1.5)
     lock_r = float(cfg.get("lockProfitR", 2.0) or 2.0)
+    themes_map = build_stock_themes_map(load_themes_config())
     open_heat = 0.0
+    theme_dollars: dict[str, float] = {}
     enriched: list[dict[str, Any]] = []
     for p in cfg.get("positions") or []:
+        sym = str(p.get("symbol", "")).upper()
         shares = float(p.get("shares", 0))
         entry = float(p.get("entryPrice", 0))
         stop = float(p.get("stopPrice", 0))
+        init_stop = float(p.get("initialStop") or (stop if stop < entry else round(entry * 0.965, 2)))
         is_free = stop >= entry > 0
-        risk_pct = (max(0.0, (entry - stop) * shares) / equity * 100.0) if (equity > 0 and not is_free) else 0.0
+        risk_dollars = max(0.0, (entry - stop) * shares) if not is_free else 0.0
+        risk_pct = (risk_dollars / equity * 100.0) if (equity > 0 and not is_free) else 0.0
         open_heat += risk_pct
-        one_r = max(0.01, entry - stop) if not is_free else 0.0
+        sym_themes = themes_map.get(sym, [])
+        if not is_free and risk_dollars > 0:
+            for th in dict.fromkeys(sym_themes[:2]):
+                theme_dollars[th] = theme_dollars.get(th, 0.0) + risk_dollars
+        unit_r = abs(entry - init_stop) if abs(entry - init_stop) > 1e-6 else (entry * 0.035)
+        sell_half = max(1, int(shares) // 2) if shares >= 2 else round(shares / 2.0, 4)
         enriched.append(
             {
-                "symbol": str(p.get("symbol", "")).upper(),
-                "shares": shares,
+                "symbol": sym,
+                "themes": sym_themes[:2],
+                "shares": int(round(shares)) if abs(shares - round(shares)) < 1e-4 else round(shares, 4),
+                "sellHalf": int(round(sell_half)) if abs(sell_half - round(sell_half)) < 1e-4 else round(sell_half, 4),
                 "entryPrice": entry,
                 "stopPrice": stop,
+                "initialStop": round(init_stop, 2),
                 "isFree": is_free,
                 "riskPct": round(risk_pct, 2),
-                "target2R": round(entry + lock_r * one_r, 2) if one_r > 0 else None,
+                "target2R": round(entry + lock_r * unit_r, 2) if not is_free else None,
                 "note": p.get("note") or p.get("notes") or "",
             }
         )
+    theme_heat_map = {th: round((d / equity * 100.0) if equity > 0 else 0.0, 2) for th, d in sorted(theme_dollars.items())}
+    blocked_themes = sorted(th for th, hp in theme_heat_map.items() if hp >= max_theme_heat)
     heat_pct = min(100.0, (open_heat / max_heat * 100.0) if max_heat > 0 else 0.0)
-    return enriched, round(open_heat, 2), max_heat, heat_pct
+    return enriched, round(open_heat, 2), max_heat, heat_pct, theme_heat_map, blocked_themes
 
 
 def load_daily_doc(date: str | None = None) -> tuple[dict[str, Any] | None, list[str]]:
@@ -253,15 +329,19 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             }
         )
     positions = load_positions_config()
-    enriched_pos, open_heat, max_heat, heat_pct = _enrich_positions(positions)
+    enriched_pos, open_heat, max_heat, heat_pct, theme_heat_map, blocked_themes = _enrich_positions(positions)
     universe = read_json(DATA_DIR / "active_top100.json", default={}) or {}
     backtest = read_json(BACKTEST_DIR / "history.json", default={}) or {}
     premarket_dates = list_json_dates(PREMARKET_DIR)
     weekly_dates = list_json_dates(WEEKLY_DIR)
+    latest_battle, _ = load_battle_plan()
+    latest_pm_doc = read_json(PREMARKET_DIR / f"{premarket_dates[0]}.json") if premarket_dates else None
     ctx = base_ctx("home", "总览", auth_enabled=auth_enabled)
     ctx.update(
         {
             "latest_doc": latest_doc,
+            "latest_battle": latest_battle,
+            "latest_pm_alerts": len((latest_pm_doc or {}).get("alerts") or []),
             "daily_count": len(dates),
             "history_rows": history_rows,
             "positions_cfg": positions,
@@ -269,6 +349,8 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             "open_heat": open_heat,
             "max_heat": max_heat,
             "heat_pct": heat_pct,
+            "theme_heat_map": theme_heat_map,
+            "blocked_themes": blocked_themes,
             "pos_count": len(enriched_pos),
             "focus_preview": (latest_doc.get("focusList") or [])[:6] if latest_doc else [],
             "opening_order": ((latest_doc.get("nextDayPlan") or {}).get("openingOrder") or []) if latest_doc else [],
@@ -277,6 +359,7 @@ def build_home_context(*, auth_enabled: bool = False) -> dict[str, Any]:
             "backtest_count": len(backtest.get("records", [])),
             "latest_premarket": premarket_dates[0] if premarket_dates else None,
             "latest_weekly": weekly_dates[0] if weekly_dates else None,
+            "watchlist": load_watchlist()[:12],
         }
     )
     return ctx
@@ -292,6 +375,8 @@ def build_daily_context(date: str | None = None, *, auth_enabled: bool = False) 
 def build_battle_context(date: str | None = None, *, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
     doc, dates = load_battle_plan(date)
     selected = doc["date"] if doc else (dates[0] if dates else None)
+    pos_cfg = load_positions_config()
+    active_strategy = get_strategy_profile(pos_cfg.get("strategyProfile"))
     ctx = base_ctx("battle", f"今日作战 · {selected}" if selected else "今日作战", auth_enabled=auth_enabled)
     ctx.update(
         {
@@ -299,6 +384,8 @@ def build_battle_context(date: str | None = None, *, auth_enabled: bool = False,
             "all_dates": dates,
             "selected_date": selected,
             "brokers": list_broker_adapters(),
+            "strategies": list_strategy_profiles(active_strategy["id"]),
+            "active_strategy": active_strategy,
             "flash": flash,
         }
     )
@@ -307,7 +394,7 @@ def build_battle_context(date: str | None = None, *, auth_enabled: bool = False,
 
 def build_positions_context(*, auth_enabled: bool = False, flash: str = "", active_tab: str = "positions") -> dict[str, Any]:
     cfg = load_positions_config()
-    enriched, open_heat, max_heat, heat_pct = _enrich_positions(cfg)
+    enriched, open_heat, max_heat, heat_pct, theme_heat_map, blocked_themes = _enrich_positions(cfg)
     tab = active_tab if active_tab in ("positions", "journal") else "positions"
     journal_summary = summarize_journal(load_journal_lots())
     ctx = base_ctx("desk", "交易台账 · 持仓与实盘", auth_enabled=auth_enabled)
@@ -318,7 +405,12 @@ def build_positions_context(*, auth_enabled: bool = False, flash: str = "", acti
             "open_heat": open_heat,
             "max_heat": max_heat,
             "heat_pct": heat_pct,
+            "theme_heat_map": theme_heat_map,
+            "blocked_themes": blocked_themes,
             "journal": journal_summary,
+            "journal_analytics": build_journal_analytics(),
+            "strategies": list_strategy_profiles(cfg.get("strategyProfile")),
+            "active_strategy": get_strategy_profile(cfg.get("strategyProfile")),
             "active_tab": tab,
             "flash": flash,
         }
@@ -345,39 +437,20 @@ def build_weekly_context(date: str | None = None, *, auth_enabled: bool = False)
 
 
 def build_universe_context(*, auth_enabled: bool = False) -> dict[str, Any]:
-    uni = read_json(DATA_DIR / "active_top100.json", default={}) or {}
+    uni = build_universe_enriched()
     themes_cfg = load_themes_config()
-    sym_themes: dict[str, list[str]] = {}
-    for tname, tickers in themes_cfg.items():
-        for sym in tickers:
-            sym_themes.setdefault(sym, []).append(tname)
-    stocks = [dict(s, themes=sym_themes.get(str(s.get("symbol", "")).upper(), [])) for s in uni.get("stocks", [])]
     ctx = base_ctx("research", "Top 100 护城河池", active_sub="universe", auth_enabled=auth_enabled)
-    ctx.update({"meta": uni, "stocks": stocks, "theme_names": sorted(themes_cfg.keys())})
+    ctx.update({"meta": uni, "stocks": uni["stocks"], "theme_names": sorted(themes_cfg.keys())})
     return ctx
 
 
 def build_backtest_context(*, auth_enabled: bool = False) -> dict[str, Any]:
     bt = read_json(BACKTEST_DIR / "history.json", default={}) or {}
     records = list(reversed(bt.get("records") or []))
-    settled = [r for r in records if r.get("verdict") not in (None, "", "待验证")]
-    wins = [r for r in settled if r.get("verdict") in ("对了", "对了·避坑", "观察·走强")]
-    free_rolls = [r for r in settled if r.get("free_roll_unlocked") is True]
-    rs = [float(r["realized_r"]) for r in settled if r.get("realized_r") is not None]
+    stats = summarize_backtest(records, updated_at=str(bt.get("updated_at", "—")))
+    battle_stats = battle_execution_summary()
     ctx = base_ctx("research", "回测台账", active_sub="backtest", auth_enabled=auth_enabled)
-    ctx.update(
-        {
-            "records": records,
-            "stats": {
-                "total": len(records),
-                "settled": len(settled),
-                "win_rate": round(len(wins) / len(settled) * 100.0, 1) if settled else None,
-                "free_roll_rate": round(len(free_rolls) / len(settled) * 100.0, 1) if settled else None,
-                "avg_r": round(sum(rs) / len(rs), 2) if rs else None,
-                "updated_at": bt.get("updated_at", "—"),
-            },
-        }
-    )
+    ctx.update({"records": records, "stats": stats, "battle_stats": battle_stats})
     return ctx
 
 

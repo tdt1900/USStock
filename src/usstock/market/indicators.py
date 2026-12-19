@@ -228,6 +228,15 @@ def detect_setups(df: pd.DataFrame, spy_close: pd.Series, moat_tier: str | None 
         flags, rs, strong_uptrend=strong_uptrend, uptrend=uptrend,
         above_200=above_200, moat_tier=moat_tier, adr20=adr20, dist_atr=dist_atr,
     )
+    from usstock.domain.strategies import detect_burst_signals
+
+    burst = detect_burst_signals(d)
+    if burst["ep_burst"] and "EP跳空" not in tags:
+        tags.insert(0, "EP爆发")
+        score += 24.0
+    if burst["snapback_burst"]:
+        tags.insert(0, "Snapback反包")
+        score += 20.0
 
     pivot_high = round(float(d["High"].iloc[-5:].max()), 2)
     recent_low3 = float(d["Low"].tail(3).min())
@@ -271,4 +280,9 @@ def detect_setups(df: pd.DataFrame, spy_close: pd.Series, moat_tier: str | None 
         "sma50": round(sma50, 2),
         "sma200": round(sma200, 2) if pd.notna(sma200) else None,
         "avwaps": avwaps,
+        "bar_pos": burst["bar_pos"],
+        "ep_burst": burst["ep_burst"],
+        "ep_score": burst["ep_score"],
+        "snapback_burst": burst["snapback_burst"],
+        "snapback_score": burst["snapback_score"],
     }

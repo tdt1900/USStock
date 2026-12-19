@@ -45,13 +45,35 @@
     var pct1dNum = Number(m.pct_1d);
     var pct1dCls = pct1dNum > 0 ? 'pos' : (pct1dNum < 0 ? 'neg' : 'neu');
     var pct1dStr = isNaN(pct1dNum) ? esc(m.pct_1d) : ((pct1dNum > 0 ? '+' : '') + pct1dNum.toFixed(2) + '%');
-    document.getElementById('drBody').innerHTML = heldHtml
+    var loP = Number(o.stopPrice), hiP = Number(o.target3R), entryP = Number(o.entryTrigger), lockP = Number(o.lockTargetPrice), curP = Number(m.close);
+    var spanP = (hiP - loP) > 0.01 ? (hiP - loP) : 1;
+    var pctX = function(v){ return Math.max(0, Math.min(100, (v - loP) / spanP * 100)).toFixed(1); };
+    var ladderHtml = (isFinite(loP) && isFinite(hiP) && hiP > loP)
+      ? '<div class="rladder" style="margin-bottom:10px;"><div class="rladder-track">'
+        + '<span class="rladder-mark m-stop" style="left:0%;"></span>'
+        + '<span class="rladder-mark m-entry" style="left:' + pctX(entryP) + '%;"></span>'
+        + '<span class="rladder-mark m-lock" style="left:' + pctX(lockP) + '%;"></span>'
+        + '<span class="rladder-mark m-live" style="left:' + pctX(curP) + '%;"></span>'
+        + '</div><div class="rladder-labels"><span class="neg">止 $' + loP.toFixed(2) + '</span><span>买 $' + entryP.toFixed(2) + '</span><span style="color:var(--blue);">+2R $' + lockP.toFixed(2) + '</span><span class="pos">+3R $' + hiP.toFixed(2) + '</span></div></div>'
+      : '';
+    document.getElementById('drBody').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">'
+      + '  <span style="font-size:12px;font-weight:700;">日线 K 线 (E10<span style="color:#38bdf8;">●</span> E20<span style="color:#f59e0b;">●</span> S50<span style="color:#a78bfa;">●</span>)</span>'
+      + '  <span class="btn-row" style="margin:0;">'
+      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',30)">1M</button>'
+      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',65)">3M</button>'
+      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',125)">6M</button>'
+      + '    <button class="btn btn-alt btn-xs" type="button" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\')">★ 自选</button>'
+      + '  </span>'
+      + '</div>'
+      + '<div id="drChart" style="border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;min-height:240px;background:#0d1320;"></div>'
+      + heldHtml
+      + ladderHtml
       + '<div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">'
       + '  <div class="stat-card"><div class="stat-label">现价 / 1D</div><div class="stat-val">$' + m.close + ' <span class="stat-delta ' + pct1dCls + '">' + pct1dStr + '</span></div><div class="stat-meta">5D ' + m.pct_5d + '% · ADR ' + (m.adr20 || '—') + '%</div></div>'
       + '  <div class="stat-card"><div class="stat-label">乖离 / RVOL</div><div class="stat-val">' + m.dist_ema20_atr + 'x ATR</div><div class="stat-meta">RVOL ' + m.rvol + 'x · 20D RS ' + m.rs_pct_20d + '%</div></div>'
       + '</div>'
       + '<div class="callout" style="margin-bottom:12px;"><div class="callout-title">周期结构与 65m / 财报</div>'
-      + '  <div class="callout-body"><b>周期：</b>' + esc(d.priceCycle) + '<br><b>形态：</b>' + tagsHtml + '<br><b>65m：</b>' + esc(d.intraday65m) + '<br><b>财报：</b>' + esc(d.nextEarnings) + '</div>'
+      + '  <div class="callout-body"><b>周期：</b>' + esc(d.priceCycle) + '<br><b>形态：</b>' + tagsHtml + '<br><b>65m：</b><span id="dr65m">' + esc(d.intraday65m) + '</span><br><b>财报：</b><span id="drEarn">' + esc(d.nextEarnings) + '</span></div>'
       + '</div>'
       + '<div class="card" style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);">'
       + '  <div style="font-weight:700;margin-bottom:8px;">交互式 ToS 1st-Triggers-OCO 算仓</div>'
@@ -59,8 +81,9 @@
       + '    <div class="field"><label>入场价 ($)</label><input id="drEntry" class="inp" type="number" step="0.01" value="' + o.entryTrigger + '"></div>'
       + '    <div class="field"><label>硬止损 ($)</label><input id="drStop" class="inp" type="number" step="0.01" value="' + o.stopPrice + '"></div>'
       + '    <div class="field"><label>风险 (%)</label><input id="drRisk" class="inp" type="number" step="0.05" value="' + d.riskPct + '"></div>'
-      + '    <div style="grid-column:1/-1;"><button class="btn" type="submit" style="width:100%;justify-content:center;">重算股数与 ToS 条件单</button></div>'
+      + '    <div style="grid-column:1/-1;"><button class="btn" type="submit" style="width:100%;justify-content:center;">重算股数与 ToS 条件单 + 模拟在险冲击</button></div>'
       + '  </form>'
+      + '  <div id="drSimBox" class="sub-line" style="margin-top:8px;"></div>'
       + '  <div class="tos-box" style="margin-top:10px;">'
       + '    <div class="sub-line">建议股数：<b>' + o.shares + ' 股</b>（占仓 ' + o.positionPct + '% · 实险 ' + o.riskPct + '% · 止损宽 ' + esc(o.stopVsAdr) + ' · +2R=$' + o.lockTargetPrice + '）</div>'
       + '    <div style="margin-top:6px;"><code class="tos-code">' + esc(o.primaryClipboard) + '</code></div>'
@@ -100,6 +123,8 @@
           cachedMeta[sym] = {intraday65m: d.intraday65m, nextEarnings: d.nextEarnings};
         }
         renderDrawer(d);
+        loadDrawerChart(d.symbol, 90);
+        runHeatSim(d.symbol, d.tosOrder && d.tosOrder.entryTrigger, d.tosOrder && d.tosOrder.stopPrice, d.riskPct);
       })
       .catch(function(err){
         if (seq !== reqSeq) return;
@@ -107,7 +132,89 @@
       });
   }
 
-  window.openStockDrawer = function(sym) { fetchDeepDive(sym, {}); };
+  window.loadDrawerChart = function(sym, bars) {
+    var el = document.getElementById('drChart');
+    if (!el || !window.USStockCharts) return;
+    fetch('/api/chart/' + encodeURIComponent(sym) + '?bars=' + (bars || 90))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(payload){
+        if (payload && document.getElementById('drChart')) {
+          USStockCharts.renderCandleChart(document.getElementById('drChart'), payload, { height: 250 });
+        }
+      }).catch(function(){});
+  };
+  window.toggleDrawerStar = function(sym) {
+    var fd = new FormData();
+    fd.append('symbol', sym);
+    fetch('/api/watchlist/toggle', { method: 'POST', body: fd })
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (window.usstockToast) usstockToast(d.pinned ? ('★ 已加入自选 ' + sym) : ('已取消自选 ' + sym)); })
+      .catch(function(){});
+  };
+  function runHeatSim(sym, entry, stop, risk) {
+    var box = document.getElementById('drSimBox');
+    if (!box || !entry || !stop || Number(entry) <= Number(stop)) return;
+    fetch('/api/positions/simulate?symbol=' + encodeURIComponent(sym) + '&entry=' + entry + '&stop=' + stop + '&risk=' + (risk || 0.85))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(sim){
+        if (!sim || !document.getElementById('drSimBox')) return;
+        var cls = sim.allowed ? 'pos' : 'neg';
+        var thTxt = (sim.themeChecks || []).map(function(tc){
+          return tc.theme + ': ' + tc.beforePct + '%→' + tc.afterPct + '%' + (tc.breached ? '⛔' : '');
+        }).join(' · ');
+        box.innerHTML = '<span class="' + cls + '"><b>开仓前冲击模拟:</b> Open Heat ' + sim.currentHeatPct + '% → <b>' + sim.projectedHeatPct + '%</b> / ' + sim.maxHeatPct + '%'
+          + (sim.allowed ? ' ✅ 阀门允许' : ' ⛔ 超出风控上限') + '</span>' + (thTxt ? ('<br>' + esc(thTxt)) : '');
+      }).catch(function(){});
+  }
+
+  window.openStockDrawer = function(sym) {
+    currentSym = sym;
+    var seq = ++reqSeq;
+    document.getElementById('drawerMask').classList.add('open');
+    document.getElementById('stockDrawer').classList.add('open');
+    document.getElementById('drTitle').textContent = sym + ' · 加载中...';
+    document.getElementById('drBody').innerHTML = '<div class="empty-box">正在极速加载 ' + esc(sym) + ' 日线与 K 线...</div>';
+    var chartP = fetch('/api/chart/' + encodeURIComponent(sym) + '?bars=90').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+    fetch('/api/deep-dive?symbol=' + encodeURIComponent(sym) + '&fast=1')
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (seq !== reqSeq) return;
+        if (!res.ok) {
+          document.getElementById('drBody').innerHTML = '<div class="avoid-card">诊断失败：' + esc(res.j.error || '未知错误') + '</div>';
+          return;
+        }
+        var d = res.j;
+        if (cachedMeta[sym]) {
+          d.intraday65m = cachedMeta[sym].intraday65m;
+          d.nextEarnings = cachedMeta[sym].nextEarnings;
+        } else {
+          d.intraday65m = '拉取中...';
+          d.nextEarnings = '拉取中...';
+        }
+        renderDrawer(d);
+        runHeatSim(d.symbol, d.tosOrder && d.tosOrder.entryTrigger, d.tosOrder && d.tosOrder.stopPrice, d.riskPct);
+        chartP.then(function(cp){
+          if (seq !== reqSeq) return;
+          var el = document.getElementById('drChart');
+          if (cp && el && window.USStockCharts) USStockCharts.renderCandleChart(el, cp, { height: 250 });
+        });
+        if (!cachedMeta[sym]) {
+          fetch('/api/deep-dive?symbol=' + encodeURIComponent(sym))
+            .then(function(r){ return r.ok ? r.json() : null; })
+            .then(function(full){
+              if (seq !== reqSeq || !full) return;
+              cachedMeta[sym] = {intraday65m: full.intraday65m, nextEarnings: full.nextEarnings};
+              var e65 = document.getElementById('dr65m'), ee = document.getElementById('drEarn');
+              if (e65) e65.textContent = full.intraday65m || '—';
+              if (ee) ee.textContent = full.nextEarnings || '—';
+            }).catch(function(){});
+        }
+      })
+      .catch(function(err){
+        if (seq !== reqSeq) return;
+        document.getElementById('drBody').innerHTML = '<div class="avoid-card">网络异常：' + esc(err) + '</div>';
+      });
+  };
   window.recalcDrawer = function() {
     if (!currentSym) return;
     fetchDeepDive(currentSym, {

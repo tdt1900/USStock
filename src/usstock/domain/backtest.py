@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from usstock.core.io import BACKTEST_DIR, DAILY_DIR, atomic_write_json, read_json
+from usstock.core.io import BACKTEST_DIR, BATTLE_DIR, DAILY_DIR, atomic_write_json, list_json_dates, read_json
+from usstock.market.calendar import ny_now_str
 from usstock.market.quotes import fetch_ohlcv_batch
 
 HISTORY_PATH = BACKTEST_DIR / "history.json"
@@ -136,7 +137,7 @@ def evaluate_ticker_window(
     raw_latest = ret_10d if ret_10d is not None else (ret_5d if ret_5d is not None else (ret_3d if ret_3d is not None else ret_1d))
     if not filled:
         latest_ret = 0.0
-    elif stop_hit and stop_price is not None and realized_r is not None:
+    elif realized_r is not None and stop_price is not None and eff_entry > stop_price and (stop_hit or free_roll):
         latest_ret = round(realized_r * ((eff_entry - stop_price) / eff_entry * 100.0), 2)
     else:
         latest_ret = raw_latest
@@ -159,6 +160,13 @@ def evaluate_ticker_window(
 def classify_verdict(participation: str, metrics: dict[str, Any]) -> str:
     if metrics["elapsed_days"] == 0 or metrics["latest_ret"] is None:
         return "待验证"
+    if metrics.get("filled") is False:
+        reason = str(metrics.get("unfilled_reason") or "")
+        if reason == "unfilled_gap_chase":
+            return "未成交·高开禁追"
+        if reason == "unfilled_stop_broken":
+            return "未成交·破位作废"
+        return "未成交·未触发"
     ret = metrics["latest_ret"]
     exc = metrics["excess_latest"] if metrics["excess_latest"] is not None else 0.0
     stop_hit = bool(metrics.get("stop_hit"))
@@ -182,7 +190,7 @@ def run_backtest_eval(*, use_cache: bool = True) -> dict[str, Any]:
     daily_files = sorted(DAILY_DIR.glob("*.json")) if DAILY_DIR.exists() else []
     docs = [d for d in (read_json(p) for p in daily_files) if isinstance(d, dict) and d.get("mode") == "closing"]
     if not docs:
-        payload = {"updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "dates": [], "records": []}
+        payload = {"updated_at": ny_now_str("%Y-%m-%d %H:%M:%S"), "dates": [], "records": []}
         atomic_write_json(HISTORY_PATH, payload)
         return payload
 
@@ -226,6 +234,82 @@ def run_backtest_eval(*, use_cache: bool = True) -> dict[str, Any]:
             rec.update(metrics)
             records.append(rec)
 
-    payload = {"updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "dates": dates, "records": records}
+    payload = {"updated_at": ny_now_str("%Y-%m-%d %H:%M:%S"), "dates": dates, "records": records}
     atomic_write_json(HISTORY_PATH, payload)
     return payload
+
+
+def summarize_backtest(records: list[dict[str, Any]], updated_at: str = "—") -> dict[str, Any]:
+    """Compute honest fill-aware backtest KPIs and attribution tables by regime, moat tier, and setup."""
+    settled = [r for r in records if r.get("verdict") not in (None, "", "待验证")]
+    unfilled = [r for r in settled if r.get("filled") is False]
+    filled = [r for r in settled if r.get("filled") is not False]
+    wins = [r for r in filled if r.get("verdict") in ("对了", "对了·避坑", "观察·走强")]
+    free_rolls = [r for r in filled if r.get("free_roll_unlocked") is True]
+    rs = [float(r["realized_r"]) for r in filled if r.get("realized_r") is not None]
+    pos_r = sum(x for x in rs if x > 0)
+    neg_r = abs(sum(x for x in rs if x < 0))
+    pf = round(pos_r / neg_r, 2) if neg_r > 0 else (99.9 if pos_r > 0 else 0.0)
+
+    def _group(key_fn: Any) -> list[dict[str, Any]]:
+        buckets: dict[str, list[dict[str, Any]]] = {}
+        for r in filled:
+            k = str(key_fn(r) or "未分类")
+            buckets.setdefault(k, []).append(r)
+        out: list[dict[str, Any]] = []
+        for k, items in buckets.items():
+            grp_r = [float(x["realized_r"]) for x in items if x.get("realized_r") is not None]
+            grp_w = sum(1 for x in items if x.get("verdict") in ("对了", "对了·避坑", "观察·走强"))
+            grp_fr = sum(1 for x in items if x.get("free_roll_unlocked") is True)
+            out.append(
+                {
+                    "key": k,
+                    "count": len(items),
+                    "win_rate": round(grp_w / len(items) * 100.0, 1),
+                    "free_roll_rate": round(grp_fr / len(items) * 100.0, 1),
+                    "avg_r": round(sum(grp_r) / len(grp_r), 2) if grp_r else None,
+                }
+            )
+        out.sort(key=lambda row: (row["avg_r"] is None, -(row["avg_r"] or 0.0)))
+        return out
+
+    return {
+        "total": len(records),
+        "settled": len(settled),
+        "filled_count": len(filled),
+        "unfilled_count": len(unfilled),
+        "fill_rate": round(len(filled) / len(settled) * 100.0, 1) if settled else None,
+        "win_rate": round(len(wins) / len(filled) * 100.0, 1) if filled else None,
+        "free_roll_rate": round(len(free_rolls) / len(filled) * 100.0, 1) if filled else None,
+        "avg_r": round(sum(rs) / len(rs), 2) if rs else None,
+        "profit_factor": pf if rs else None,
+        "updated_at": updated_at,
+        "by_regime": _group(lambda r: r.get("regime") or "UNKNOWN"),
+        "by_moat": _group(lambda r: r.get("moat_tier") or "UNCLASSIFIED"),
+        "by_setup": _group(lambda r: (r.get("setups") or ["无形态"])[0]),
+    }
+
+
+def battle_execution_summary(base_dir: Path | None = None) -> dict[str, Any]:
+    """Summarize execution discipline across archived daily battle plans."""
+    root = base_dir or BATTLE_DIR
+    dates = list_json_dates(root)
+    counts: dict[str, int] = {"FILLED": 0, "SKIPPED": 0, "CHASING_VOID": 0, "INVALIDATED": 0, "TRIGGERED": 0, "OTHER": 0}
+    total_picks = 0
+    for d in dates:
+        doc = read_json(root / f"{d}.json", default={}) or {}
+        for p in doc.get("picks") or []:
+            total_picks += 1
+            st = str(p.get("state") or "OTHER").upper()
+            if st in counts:
+                counts[st] += 1
+            else:
+                counts["OTHER"] += 1
+    decided = counts["FILLED"] + counts["SKIPPED"]
+    return {
+        "days": len(dates),
+        "total_picks": total_picks,
+        "counts": counts,
+        "fill_rate": round(counts["FILLED"] / total_picks * 100.0, 1) if total_picks else None,
+        "action_rate": round(decided / total_picks * 100.0, 1) if total_picks else None,
+    }

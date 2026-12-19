@@ -8,6 +8,21 @@ from zoneinfo import ZoneInfo
 NY_TZ = ZoneInfo("America/New_York")
 
 
+def ny_now() -> datetime:
+    """Return current timezone-aware datetime in America/New_York."""
+    return datetime.now(NY_TZ)
+
+
+def ny_today_str() -> str:
+    """Return current US Eastern calendar date as YYYY-MM-DD."""
+    return ny_now().strftime("%Y-%m-%d")
+
+
+def ny_now_str(fmt: str = "%Y-%m-%d %H:%M") -> str:
+    """Return current US Eastern timestamp formatted with strftime."""
+    return ny_now().strftime(fmt)
+
+
 def _easter_sunday(year: int) -> date:
     """Anonymous Gregorian algorithm for Easter Sunday."""
     a = year % 19

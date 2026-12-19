@@ -7,6 +7,8 @@
   </div>
   <div class="hdr-right">
     <input id="uniSearch" class="inp" placeholder="搜索代码 / 行业 / 题材..." oninput="filterUniverse()">
+    <button id="chipHighAdr" class="btn btn-alt btn-xs" type="button" onclick="toggleUniChip('adr')">ADR≥4%</button>
+    <button id="chipPinned" class="btn btn-alt btn-xs" type="button" onclick="toggleUniChip('pinned')">★ 自选</button>
     <select id="uniTier" class="sel" onchange="filterUniverse()">
       <option value="">全部壁垒梯队</option>
       <option value="CORE_MOAT">🏰 核心壁垒</option>
@@ -23,10 +25,11 @@
   <h2><span>活跃池明细（共 <span id="uniCount">{{ stocks|length }}</span> 只）</span></h2>
   <div class="tbl-wrap">
     <table id="uniTable">
-      <thead><tr><th>#</th><th>代码</th><th>壁垒梯队</th><th>所属主线</th><th>现价</th><th>ADR20%</th><th>20日均额($M)</th><th>20D 涨跌</th><th>20D RS</th><th>综合分</th></tr></thead>
+      <thead><tr><th>★</th><th>#</th><th>代码</th><th>壁垒梯队</th><th>所属主线</th><th style="cursor:pointer;" onclick="sortUni('close',this)">现价 ↕</th><th style="cursor:pointer;" onclick="sortUni('adr',this)">ADR20% ↕</th><th style="cursor:pointer;" onclick="sortUni('dvol',this)">20日均额($M) ↕</th><th style="cursor:pointer;" onclick="sortUni('p20',this)">20D 涨跌 ↕</th><th style="cursor:pointer;" onclick="sortUni('rs',this)">RS Rating ↕</th><th style="cursor:pointer;" onclick="sortUni('score',this)">综合分 ↕</th></tr></thead>
       <tbody>
         {% for s in stocks %}
-        <tr data-sym="{{ s.symbol }}" data-tier="{{ s.moat_tier }}" data-themes="{{ s.themes|join('|') }}" data-sector="{{ s.sector or '' }}">
+        <tr data-sym="{{ s.symbol }}" data-tier="{{ s.moat_tier }}" data-themes="{{ s.themes|join('|') }}" data-sector="{{ s.sector or '' }}" data-pinned="{{ '1' if s.pinned else '0' }}" data-close="{{ s.close or 0 }}" data-adr="{{ s.adr20_pct or 0 }}" data-dvol="{{ s.dollar_vol20_m or 0 }}" data-p20="{{ s.pct_20d or 0 }}" data-rs="{{ s.rsRating or 50 }}" data-score="{{ s.rank_score or 0 }}">
+          <td><button class="star-btn {% if s.pinned %}pinned{% endif %}" type="button" onclick="toggleUniStar('{{ s.symbol }}',this)">★</button></td>
           <td class="muted">{{ loop.index }}</td>
           <td><span class="ticker" data-sym="{{ s.symbol }}">{{ s.symbol }}</span><div class="sub-line">{{ s.sector or "" }}</div></td>
           <td>
@@ -39,11 +42,11 @@
           <td><b>{{ "%.2f"|format(s.adr20_pct) }}%</b></td>
           <td>${{ "%.0f"|format(s.dollar_vol20_m) }}M</td>
           <td>{{ s.pct_20d|pct }}</td>
-          <td>{{ s.rs_20d|pct }}</td>
+          <td><span class="rs-pill {% if (s.rsRating or 0) >= 80 %}rs-hi{% elif (s.rsRating or 0) >= 50 %}rs-mid{% else %}rs-lo{% endif %}">{{ s.rsRating or 50 }}</span><span class="sub-line" style="margin-left:4px;">{{ s.rs_20d|pct }}</span></td>
           <td>{{ "%.1f"|format(s.rank_score) }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="10" class="muted">暂无股票池数据</td></tr>
+        <tr><td colspan="11" class="muted">暂无股票池数据</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -53,6 +56,37 @@
 
 {% block scripts %}
 <script>
+var chipState = { adr: false, pinned: false };
+var sortState = { key: 'score', asc: false };
+function toggleUniChip(k) {
+  chipState[k] = !chipState[k];
+  var btn = document.getElementById(k === 'adr' ? 'chipHighAdr' : 'chipPinned');
+  if (btn) btn.style.borderColor = chipState[k] ? 'var(--blue)' : '';
+  filterUniverse();
+}
+function toggleUniStar(sym, btn) {
+  var fd = new FormData();
+  fd.append('symbol', sym);
+  fetch('/api/watchlist/toggle', { method: 'POST', body: fd })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      btn.classList.toggle('pinned', !!d.pinned);
+      var tr = btn.closest('tr');
+      if (tr) tr.dataset.pinned = d.pinned ? '1' : '0';
+      if (window.usstockToast) usstockToast(d.pinned ? ('★ 已加入自选 ' + sym) : ('已取消自选 ' + sym));
+    }).catch(function(){});
+}
+function sortUni(key) {
+  sortState.asc = (sortState.key === key) ? !sortState.asc : false;
+  sortState.key = key;
+  var tbody = document.querySelector('#uniTable tbody');
+  var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-sym]'));
+  rows.sort(function(a, b){
+    var av = Number(a.dataset[key] || 0), bv = Number(b.dataset[key] || 0);
+    return sortState.asc ? (av - bv) : (bv - av);
+  });
+  rows.forEach(function(r){ tbody.appendChild(r); });
+}
 function filterUniverse() {
   var q = (document.getElementById('uniSearch').value || '').trim().toUpperCase();
   var tier = document.getElementById('uniTier').value;
@@ -63,7 +97,9 @@ function filterUniverse() {
     var okTier = !tier || r.dataset.tier === tier;
     var okTheme = !theme || (r.dataset.themes || '').indexOf(theme) !== -1;
     var okQ = !q || (r.dataset.sym + ' ' + r.dataset.sector + ' ' + r.dataset.themes).toUpperCase().indexOf(q) !== -1;
-    var show = okTier && okTheme && okQ;
+    var okAdr = !chipState.adr || Number(r.dataset.adr || 0) >= 4.0;
+    var okPin = !chipState.pinned || r.dataset.pinned === '1';
+    var show = okTier && okTheme && okQ && okAdr && okPin;
     r.style.display = show ? '' : 'none';
     if (show) vis++;
   });

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import time as time_mod
 from typing import Any
 
 import numpy as np
@@ -13,19 +13,28 @@ from usstock.core.io import CACHE_DIR, read_json
 from usstock.domain.positions import evaluate_portfolio, load_positions_config
 from usstock.domain.tos import build_tos_order_plan
 from usstock.domain.universe import build_moat_map, build_sector_map, build_stock_themes_map, load_themes_config, load_universe_config
-from usstock.market.earnings import fetch_earnings_days_map
+from usstock.market.calendar import get_us_session_cache_key, ny_today_str
+from usstock.market.earnings import fetch_earnings_dates_map, fetch_earnings_days_map
 from usstock.market.indicators import detect_setups
-from usstock.market.quotes import fetch_ohlcv_batch
+from usstock.market.quotes import fetch_ohlcv_batch, flatten_ohlcv_columns
+
+
+_CACHE_65M: dict[str, tuple[str, float, str]] = {}
 
 
 def fetch_65m_summary(symbol: str) -> str:
-    """Build true 65-minute bars (6 bars per 390-min US session) from 5-minute intraday data."""
+    """Build true 65-minute bars (6 bars per 390-min US session) from 5-minute intraday data with cache."""
+    sym = symbol.upper().strip()
+    sess_date, phase = get_us_session_cache_key()
+    ttl = 300.0 if phase == "intraday" else 21600.0
+    hit = _CACHE_65M.get(sym)
+    if hit and hit[0] == f"{sess_date}:{phase}" and (time_mod.monotonic() - hit[1]) < ttl:
+        return hit[2]
     try:
         df5 = yf.download(symbol, period="15d", interval="5m", auto_adjust=True, progress=False)
         if df5 is None or df5.empty:
             return "暂无法获取日内 5m 数据（使用日线结构）。"
-        if isinstance(df5.columns, pd.MultiIndex):
-            df5.columns = [c[0] for c in df5.columns]
+        df5 = flatten_ohlcv_columns(df5)
         if df5.index.tz is not None:
             df5 = df5.tz_convert("America/New_York")
         df5 = df5.between_time("09:30", "15:59")
@@ -44,27 +53,28 @@ def fetch_65m_summary(symbol: str) -> str:
         ema20 = float(df65["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
         last_c = float(df65["Close"].iloc[-1])
         struct = "65m 多头排列 (>10E>20E)" if (last_c > ema10 > ema20) else ("65m 均线回踩测试" if last_c >= ema20 * 0.995 else "65m 跌破 20EMA 偏弱")
-        return f"{struct} | 现价 ${last_c:.2f} | 65m-10E=${ema10:.2f}, 20E=${ema20:.2f}"
+        summary = f"{struct} | 现价 ${last_c:.2f} | 65m-10E=${ema10:.2f}, 20E=${ema20:.2f}"
+        _CACHE_65M[sym] = (f"{sess_date}:{phase}", time_mod.monotonic(), summary)
+        return summary
     except Exception as exc:
         return f"65m 结构跳过 ({exc})"
 
 
 def fetch_next_earnings(symbol: str) -> str:
+    """Format next earnings date from the daily cached earnings map (no duplicate Yahoo call)."""
+    sym = symbol.upper().strip()
+    dates_map = fetch_earnings_dates_map([sym], use_cache=True)
+    d_str = dates_map.get(sym)
+    if not d_str:
+        return "未获取到明确财报日期"
     try:
-        cal = yf.Ticker(symbol).calendar
-        if isinstance(cal, dict) and "Earnings Date" in cal:
-            dates = cal["Earnings Date"]
-            if isinstance(dates, list) and dates:
-                d0 = dates[0]
-                d_str = d0.strftime("%Y-%m-%d") if hasattr(d0, "strftime") else str(d0)
-                days = (pd.Timestamp(d_str) - pd.Timestamp(datetime.now().strftime("%Y-%m-%d"))).days
-                if days < 0:
-                    return f"{d_str} (已过 {abs(days)} 天)"
-                warn = " ⚠️(≤7天无≥8%安全垫勿裸赌!)" if 0 <= days <= 7 else ""
-                return f"{d_str} (距今约 {days} 天){warn}"
+        days = (pd.Timestamp(d_str) - pd.Timestamp(ny_today_str())).days
+        if days < 0:
+            return f"{d_str} (已过 {abs(days)} 天)"
+        warn = " ⚠️(≤7天无≥8%安全垫勿裸赌!)" if 0 <= days <= 7 else ""
+        return f"{d_str} (距今约 {days} 天){warn}"
     except Exception:
-        pass
-    return "未获取到明确财报日期"
+        return d_str
 
 
 def estimate_price_cycle(info: dict[str, Any]) -> str:
@@ -105,7 +115,14 @@ def analyze_ticker(
         raise ValueError(f"无法获取 {sym} 足够的历史日线数据（需 ≥60 个交易日）。")
 
     cached_reg = read_json(CACHE_DIR / "latest_regime.json", default={}) or {}
-    regime_status = str((cached_reg.get("regime") or {}).get("status") or "YELLOW")
+    raw_reg = cached_reg.get("regime")
+    if isinstance(raw_reg, dict):
+        regime_status = str(raw_reg.get("status") or "YELLOW").upper()
+    elif isinstance(raw_reg, str) and raw_reg.strip():
+        head = raw_reg.strip().split()[0].upper()
+        regime_status = head if head in ("GREEN", "YELLOW", "RED") else "YELLOW"
+    else:
+        regime_status = "YELLOW"
     e_map = fetch_earnings_days_map([sym], use_cache=True) if include_intraday else {}
 
     info = detect_setups(df, spy_df["Close"], moat_tier=moat_map.get(sym))

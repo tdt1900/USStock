@@ -94,9 +94,11 @@ RSYNC_ARGS=(
   --exclude=data/**/*.lock
   --exclude=data/journal/trades.json
   --exclude=data/battle/
+  --exclude=data/daily/
   --exclude=data/premarket/
   --exclude=data/weekly/
   --exclude=data/backtest/
+  --exclude=data/watchlist.json
   --exclude=data/active_top100.json
   --exclude=reports/
 )
@@ -109,7 +111,7 @@ fi
 run_cmd rsync "${RSYNC_ARGS[@]}" "${REPO_ROOT}/" "root@${HOST}:/opt/usstock/"
 
 echo "[usstock-deploy] 3/4 更新远端 .venv、systemd 服务/定时器与 Caddy (:8444)..."
-run_cmd ssh "root@${HOST}" "HOST='${HOST}'" 'set -euo pipefail
+run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
   cd /opt/usstock
   [ -x .venv/bin/python3 ] || python3 -m venv .venv
   .venv/bin/pip install -q --upgrade pip setuptools wheel
@@ -147,7 +149,7 @@ run_cmd ssh "root@${HOST}" "HOST='${HOST}'" 'set -euo pipefail
 '
 
 echo "[usstock-deploy] 4/4 /healthz 与 systemd timers 探活验证..."
-run_cmd ssh "root@${HOST}" "HOST='${HOST}'" 'set -euo pipefail
+run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
   for _ in $(seq 1 20); do
     if curl -sf http://127.0.0.1:8766/healthz; then
       echo ""

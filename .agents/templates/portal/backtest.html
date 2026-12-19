@@ -9,11 +9,12 @@
 
 <div class="stats-grid">
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">累计回测样本</span><span class="stat-sub">已结案 / 总计</span></div>
-    <div class="stat-val">{{ stats.settled }} / {{ stats.total }}</div>
+    <div class="stat-top"><span class="stat-label">已成交 / 成交率</span><span class="stat-sub">未成交 {{ stats.unfilled_count }} 条不污染胜率</span></div>
+    <div class="stat-val">{{ stats.filled_count }} / {{ stats.settled }} <span class="stat-delta muted">{{ ("%.1f%%"|format(stats.fill_rate)) if stats.fill_rate is not none else "—" }}</span></div>
+    <div class="stat-meta">历史归档总计 {{ stats.total }} 条</div>
   </div>
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">胜率（已结案）</span></div>
+    <div class="stat-top"><span class="stat-label">胜率（仅已成交）</span><span class="stat-sub">PF {{ stats.profit_factor if stats.profit_factor is not none else "—" }}</span></div>
     <div class="stat-val {% if stats.win_rate is not none and stats.win_rate >= 50 %}pos{% endif %}">{{ ("%.1f%%"|format(stats.win_rate)) if stats.win_rate is not none else "待验证" }}</div>
   </div>
   <div class="stat-card">
@@ -21,10 +22,50 @@
     <div class="stat-val pos">{{ ("%.1f%%"|format(stats.free_roll_rate)) if stats.free_roll_rate is not none else "待验证" }}</div>
   </div>
   <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">路径实现均 R</span></div>
+    <div class="stat-top"><span class="stat-label">路径实现均 R</span><span class="stat-sub">作战单执行 {{ battle_stats.counts.FILLED }}/{{ battle_stats.total_picks }}</span></div>
     <div class="stat-val">{{ stats.avg_r|rval if stats.avg_r is not none else "待验证" }}</div>
   </div>
 </div>
+
+{% if stats.by_regime or stats.by_setup or stats.by_moat %}
+<div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:16px;">
+  <section class="card" style="margin-bottom:0;">
+    <h2>按大盘环境归因</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>环境</th><th>笔数</th><th>胜率</th><th>FreeRoll</th><th>均 R</th></tr></thead>
+      <tbody>{% for g in stats.by_regime %}<tr><td><b>{{ g.key }}</b></td><td>{{ g.count }}</td><td>{{ g.win_rate }}%</td><td>{{ g.free_roll_rate }}%</td><td>{{ g.avg_r|rval }}</td></tr>{% else %}<tr><td colspan="5" class="muted">暂无样本</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="card" style="margin-bottom:0;">
+    <h2>按护城河梯队归因</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>梯队</th><th>笔数</th><th>胜率</th><th>FreeRoll</th><th>均 R</th></tr></thead>
+      <tbody>{% for g in stats.by_moat %}<tr><td><b>{{ g.key }}</b></td><td>{{ g.count }}</td><td>{{ g.win_rate }}%</td><td>{{ g.free_roll_rate }}%</td><td>{{ g.avg_r|rval }}</td></tr>{% else %}<tr><td colspan="5" class="muted">暂无样本</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="card" style="margin-bottom:0;">
+    <h2>按首形态归因</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>形态</th><th>笔数</th><th>胜率</th><th>FreeRoll</th><th>均 R</th></tr></thead>
+      <tbody>{% for g in stats.by_setup %}<tr><td><b>{{ g.key }}</b></td><td>{{ g.count }}</td><td>{{ g.win_rate }}%</td><td>{{ g.free_roll_rate }}%</td><td>{{ g.avg_r|rval }}</td></tr>{% else %}<tr><td colspan="5" class="muted">暂无样本</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+{% endif %}
+
+{% if battle_stats.days > 0 %}
+<section class="card">
+  <h2>今日作战单执行纪要<span class="hint">累计 {{ battle_stats.days }} 个作战日 · 精选 {{ battle_stats.total_picks }} 只</span></h2>
+  <div class="sub-line" style="font-size:13px;">
+    已成交 <b class="pos">{{ battle_stats.counts.FILLED }}</b> ·
+    手动放弃 <b>{{ battle_stats.counts.SKIPPED }}</b> ·
+    高开禁追 <b class="warn">{{ battle_stats.counts.CHASING_VOID }}</b> ·
+    盘中破止损作废 <b class="neg">{{ battle_stats.counts.INVALIDATED }}</b> ·
+    成交率 <b>{{ ("%.1f%%"|format(battle_stats.fill_rate)) if battle_stats.fill_rate is not none else "—" }}</b> ·
+    决策率 <b>{{ ("%.1f%%"|format(battle_stats.action_rate)) if battle_stats.action_rate is not none else "—" }}</b>
+  </div>
+</section>
+{% endif %}
 
 <section class="card">
   <h2>逐笔复盘追踪明细</h2>

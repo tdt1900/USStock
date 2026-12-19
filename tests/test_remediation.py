@@ -171,6 +171,45 @@ class TestRemediationPhase1To3(unittest.TestCase):
         self.assertGreater(m_brk["fill_price"], 101.0)
         self.assertTrue(m_brk["free_roll_unlocked"])
 
+        from usstock.domain.backtest import classify_verdict, summarize_backtest
+
+        self.assertEqual(classify_verdict("跟踪", m_gap), "未成交·高开禁追")
+        bt_summary = summarize_backtest(
+            [
+                {"verdict": "未成交·高开禁追", "filled": False, "realized_r": None, "regime": "GREEN", "moat_tier": "CORE_MOAT", "setups": ["WedgePop"]},
+                {"verdict": "对了", "filled": True, "free_roll_unlocked": True, "realized_r": 2.4, "regime": "GREEN", "moat_tier": "CORE_MOAT", "setups": ["WedgePop"]},
+            ]
+        )
+        self.assertEqual(bt_summary["filled_count"], 1)
+        self.assertEqual(bt_summary["unfilled_count"], 1)
+        self.assertEqual(bt_summary["win_rate"], 100.0)
+        self.assertEqual(bt_summary["avg_r"], 2.4)
+
+    def test_multi_theme_heat_cannot_bypass_theme_cap(self) -> None:
+        from usstock.domain.positions import evaluate_portfolio
+
+        dates = pd.bdate_range("2026-08-01", periods=70)
+        df = pd.DataFrame(
+            {"Open": [100.0] * 70, "High": [102.0] * 70, "Low": [99.0] * 70, "Close": [100.0] * 70, "Volume": [1e6] * 70},
+            index=dates,
+        )
+        pos_cfg = {
+            "accountEquity": 100000.0,
+            "defaultRiskPct": 0.85,
+            "maxOpenHeatPct": 3.0,
+            "maxThemeHeatPct": 1.0,
+            "maxSinglePosPct": 30.0,
+            "lockProfitR": 2.0,
+            "positions": [{"symbol": "DUAL", "shares": 200, "entryPrice": 100.0, "stopPrice": 94.0, "initialStop": 94.0}],
+        }
+        with (
+            mock.patch("usstock.domain.positions.load_themes_config", return_value={"AI": ["DUAL"], "Semi": ["DUAL"]}),
+            mock.patch("usstock.domain.positions.load_universe_config", return_value={}),
+        ):
+            ev = evaluate_portfolio(pos_cfg, {"DUAL": df}, df["Close"], regime_status="GREEN")
+        self.assertEqual(ev["summary"]["themeHeatMap"], {"AI": 1.2, "Semi": 1.2})
+        self.assertEqual(ev["summary"]["blockedThemes"], ["AI", "Semi"])
+
     def test_cookie_post_without_origin_rejected_and_async_task_api(self) -> None:
         portal_auth.reset_rate_limits()
         app = portal_app.create_app()
