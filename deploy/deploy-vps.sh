@@ -134,12 +134,22 @@ run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
     systemctl enable --now "$(basename "$t")" >/dev/null 2>&1 || true
   done
 
-  if ! grep -q "127.0.0.1:8766" /etc/caddy/Caddyfile 2>/dev/null; then
-    printf "\n" >> /etc/caddy/Caddyfile
-    cat /opt/usstock/deploy/Caddyfile.usstock >> /etc/caddy/Caddyfile
-    caddy validate --config /etc/caddy/Caddyfile >/dev/null
-    systemctl reload caddy
+  mkdir -p /etc/caddy/conf.d
+  cp /opt/usstock/deploy/Caddyfile.usstock /etc/caddy/conf.d/usstock.caddy
+  if [ ! -f /etc/caddy/Caddyfile ] || ! grep -qE "^[[:space:]]*import[[:space:]]+/etc/caddy/conf\.d/\*\.caddy" /etc/caddy/Caddyfile; then
+    if [ -f /etc/caddy/Caddyfile ]; then
+      cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%Y%m%d-%H%M%S)"
+    fi
+    printf "# Managed multi-site entrypoint: keep site fragments isolated in /etc/caddy/conf.d/*.caddy\nimport /etc/caddy/conf.d/*.caddy\n" > /etc/caddy/Caddyfile
   fi
+  if [ -f /etc/caddy/env ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . /etc/caddy/env
+    set +a
+  fi
+  caddy validate --config /etc/caddy/Caddyfile >/dev/null
+  systemctl reload caddy
 
   if command -v ufw >/dev/null 2>&1 && ! ufw status | grep -q "8444/tcp"; then
     ufw allow 8444/tcp comment "usstock Caddy HTTPS" >/dev/null
