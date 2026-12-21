@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # USStock v1.0 VPS 幂等部署与回滚脚本（systemd + .venv + Caddy + timers，与 fuppan :8443 共存）
 # 用法:
-#   bash deploy/deploy-vps.sh --host <YOUR_VPS_HOST> [--sync-data] [--force-positions] [--dry-run]
-#   bash deploy/deploy-vps.sh --host <YOUR_VPS_HOST> --rollback [--dry-run]
+#   VPS_HOST=vps-main bash deploy/deploy-vps.sh [--host <ALIAS_OR_IP>] [--sync-data] [--force-positions] [--dry-run]
+#   VPS_HOST=vps-main bash deploy/deploy-vps.sh [--host <ALIAS_OR_IP>] --rollback [--dry-run]
 
 set -euo pipefail
 
-HOST="${USSTOCK_VPS_HOST:-}"
+HOST="${USSTOCK_VPS_HOST:-${VPS_HOST:-}}"
 DRY_RUN=0
 ROLLBACK=0
 SYNC_DATA=0
@@ -24,7 +24,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$HOST" ] || { echo "[ERROR] 请通过 --host <IP/DOMAIN> 或环境变量 USSTOCK_VPS_HOST 指定目标主机" >&2; exit 2; }
+[ -n "$HOST" ] || { echo "[ERROR] 请通过 --host <ALIAS_OR_IP> 或环境变量 USSTOCK_VPS_HOST / VPS_HOST 指定目标主机" >&2; exit 2; }
+
+if [[ "$HOST" == *@* ]]; then
+  SSH_TARGET="$HOST"
+  SSH_ALIAS="${HOST#*@}"
+elif [[ "$HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  SSH_TARGET="root@${HOST}"
+  SSH_ALIAS="$HOST"
+else
+  SSH_TARGET="$HOST"
+  SSH_ALIAS="$HOST"
+fi
+PUBLIC_HOST="$(ssh -G "$SSH_ALIAS" 2>/dev/null | awk '/^hostname / {print $2; exit}' || true)"
+[ -n "$PUBLIC_HOST" ] || PUBLIC_HOST="$SSH_ALIAS"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -34,7 +47,7 @@ run_cmd() {
 
 if [ "$ROLLBACK" -eq 1 ]; then
   echo "[usstock-deploy] 执行 VPS 回滚 (${HOST})..."
-  run_cmd ssh "root@${HOST}" 'set -euo pipefail
+  run_cmd ssh "${SSH_TARGET}" 'set -euo pipefail
     LATEST=$(ls -1dt /opt/usstock/.rollback/* 2>/dev/null | head -n 1 || true)
     [ -n "$LATEST" ] || { echo "[ERROR] 未找到可回滚快照" >&2; exit 1; }
     rm -rf /opt/usstock/scripts /opt/usstock/src /opt/usstock/schemas /opt/usstock/.agents
@@ -58,7 +71,7 @@ if [ "$ROLLBACK" -eq 1 ]; then
 fi
 
 echo "[usstock-deploy] 1/4 创建远端回滚快照 (${HOST})..."
-run_cmd ssh "root@${HOST}" 'set -euo pipefail
+run_cmd ssh "${SSH_TARGET}" 'set -euo pipefail
   mkdir -p /opt/usstock/.rollback /opt/usstock/data
   if [ -d /opt/usstock/scripts ]; then
     TS=$(date +%Y%m%d-%H%M%S)
@@ -108,10 +121,10 @@ elif [ "$FORCE_POSITIONS" -eq 0 ]; then
   RSYNC_ARGS+=(--exclude=data/positions.json)
 fi
 
-run_cmd rsync "${RSYNC_ARGS[@]}" "${REPO_ROOT}/" "root@${HOST}:/opt/usstock/"
+run_cmd rsync "${RSYNC_ARGS[@]}" "${REPO_ROOT}/" "${SSH_TARGET}:/opt/usstock/"
 
 echo "[usstock-deploy] 3/4 更新远端 .venv、systemd 服务/定时器与 Caddy (:8444)..."
-run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
+run_cmd ssh "${SSH_TARGET}" "HOST='${PUBLIC_HOST}';" 'set -euo pipefail
   cd /opt/usstock
   [ -x .venv/bin/python3 ] || python3 -m venv .venv
   .venv/bin/pip install -q --upgrade pip setuptools wheel
@@ -159,7 +172,7 @@ run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
 '
 
 echo "[usstock-deploy] 4/4 /healthz 与 systemd timers 探活验证..."
-run_cmd ssh "root@${HOST}" "HOST='${HOST}';" 'set -euo pipefail
+run_cmd ssh "${SSH_TARGET}" "HOST='${PUBLIC_HOST}';" 'set -euo pipefail
   for _ in $(seq 1 20); do
     if curl -sf http://127.0.0.1:8766/healthz; then
       echo ""
