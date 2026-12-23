@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +19,12 @@ from fastapi.testclient import TestClient
 from usstock.core.io import atomic_write_json, read_json
 from usstock.domain.backtest import evaluate_ticker_window
 from usstock.domain.journal import load_journal_lots, reconcile_tos_fills_to_lots
-from usstock.domain.llm_review import enrich_daily_draft_with_llm
+from usstock.domain.llm_review import (
+    _call_gemini,
+    enrich_daily_draft_with_llm,
+    generate_enriched_daily_review,
+    get_last_llm_error,
+)
 from usstock.domain.positions import evaluate_portfolio
 from usstock.market.earnings import fetch_earnings_days_map
 from usstock.market.quotes import _load_cache, prune_old_cache
@@ -116,6 +124,8 @@ class TestRemediationPhase1To3(unittest.TestCase):
         fake_resp = (
             '{"mainlineCatalysts": {"AI算力基础设施": "英伟达新架构放量催化"}, '
             '"focusCatalysts": {"NVDA": "放量站稳 10EMA"}, '
+            '"highRvolNotes": {"NVDA": "财报后机构放量扫货"}, '
+            '"avoidWarnings": [{"symbol": "SMCI", "reason": "高位放量滞涨"}], '
             '"summary": "绿灯顺风，主线聚焦 AI 算力。", "diffFromPrevDay": "宽度较昨日提升"}'
         )
         with (
@@ -124,7 +134,99 @@ class TestRemediationPhase1To3(unittest.TestCase):
         ):
             enriched, ok = enrich_daily_draft_with_llm(draft, prev_doc=None)
         self.assertTrue(ok)
+        self.assertEqual(get_last_llm_error(), "")
         self.assertEqual(enriched["conclusion"]["summary"], "绿灯顺风，主线聚焦 AI 算力。")
+        self.assertEqual(enriched["avoidWarnings"][0]["detail"], "高位放量滞涨")
+
+    def test_call_gemini_header_auth_and_thought_filtering(self) -> None:
+        captured: dict[str, object] = {}
+
+        class _FakeResp:
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                payload = {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"thought": True, "text": "thinking {bad json"},
+                                    {"text": '{"summary": "clean"}'},
+                                ]
+                            }
+                        }
+                    ]
+                }
+                return json.dumps(payload).encode("utf-8")
+
+        def _fake_urlopen(req: object, timeout: int = 25) -> _FakeResp:
+            captured["url"] = getattr(req, "full_url", "")
+            captured["headers"] = dict(getattr(req, "headers", {}))
+            return _FakeResp()
+
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            out = _call_gemini("hi", "secret-api-key", "gemini-3.5-flash-lite")
+        self.assertEqual(out, '{"summary": "clean"}')
+        self.assertNotIn("secret-api-key", str(captured["url"]))
+        hdrs = {k.lower(): v for k, v in dict(captured["headers"]).items()}  # type: ignore[arg-type]
+        self.assertEqual(hdrs.get("x-goog-api-key"), "secret-api-key")
+
+    def test_generate_enriched_daily_review_prev_date_watchlist_and_preserve(self) -> None:
+        fixture_path = Path(__file__).resolve().parent / "fixtures" / "sample_daily.json"
+        base_draft = read_json(fixture_path)
+        as_of = str(base_draft["date"])
+        base_draft["mainlines"][0]["catalyst"] = "待 Agent 检索核实主线最新催化"
+        base_draft["focusList"][0]["catalyst"] = "待 Agent 检索核实财报/消息面催化"
+
+        prev_doc = json.loads(json.dumps(base_draft))
+        prev_doc["date"] = "2026-01-01"
+        prev_doc["conclusion"]["summary"] = "旧日总结"
+
+        future_doc = json.loads(json.dumps(base_draft))
+        future_doc["date"] = "2099-12-31"
+        future_doc["conclusion"]["summary"] = "未来总结"
+
+        existing_today = json.loads(json.dumps(base_draft))
+        existing_today["mainlines"][0]["catalyst"] = "已核实的当日主线催化"
+        existing_today["focusList"][0]["catalyst"] = "已核实的当日个股催化"
+
+        http_err = urllib.error.HTTPError(
+            url="https://example.com",
+            code=429,
+            msg="Too Many Requests",
+            hdrs=None,  # type: ignore[arg-type]
+            fp=io.BytesIO(b'{"error":{"message":"Quota exceeded"}}'),
+        )
+        seen_prev: list[object] = []
+
+        def _spy_enrich(draft: dict[str, object], prev: dict[str, object] | None = None) -> tuple[dict[str, object], bool]:
+            seen_prev.append((prev or {}).get("date") if isinstance(prev, dict) else None)
+            return enrich_daily_draft_with_llm(draft, prev)
+
+        with tempfile.TemporaryDirectory() as td:
+            ddir = Path(td) / "daily"
+            atomic_write_json(ddir / "2026-01-01.json", prev_doc)
+            atomic_write_json(ddir / f"{as_of}.json", existing_today)
+            atomic_write_json(ddir / "2099-12-31.json", future_doc)
+            with (
+                mock.patch("usstock.domain.llm_review.DAILY_DIR", ddir),
+                mock.patch("usstock.domain.llm_review.build_daily_draft", return_value=base_draft),
+                mock.patch("usstock.domain.llm_review.get_secret", side_effect=lambda k: "k" if k == "USSTOCK_GEMINI_API_KEY" else ""),
+                mock.patch("usstock.domain.llm_review._call_gemini", side_effect=http_err),
+                mock.patch("usstock.domain.llm_review.enrich_daily_draft_with_llm", side_effect=_spy_enrich),
+                mock.patch("usstock.domain.llm_review.export_tos_watchlist") as m_export,
+            ):
+                final_doc, llm_ok = generate_enriched_daily_review(use_cache=True, save=True)
+            self.assertFalse(llm_ok)
+            self.assertIn("HTTP 429", get_last_llm_error())
+            self.assertEqual(seen_prev, ["2026-01-01"])
+            self.assertEqual(final_doc["mainlines"][0]["catalyst"], "已核实的当日主线催化")
+            self.assertEqual(final_doc["focusList"][0]["catalyst"], "已核实的当日个股催化")
+            m_export.assert_called_once()
 
     def test_order_level_backtest_gap_chase_unfilled_and_breakout_fill(self) -> None:
         dates = pd.bdate_range("2026-12-01", periods=6)

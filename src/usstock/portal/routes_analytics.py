@@ -17,7 +17,7 @@ from usstock.domain.analytics import (
     toggle_watchlist_symbol,
 )
 from usstock.domain.backtest import run_backtest_eval
-from usstock.domain.llm_review import generate_enriched_daily_review
+from usstock.domain.llm_review import generate_enriched_daily_review, get_last_llm_error
 from usstock.portal import routes_api
 
 router = APIRouter()
@@ -84,6 +84,7 @@ def api_daily_generate() -> JSONResponse:
             "date": final_doc["date"],
             "regime": final_doc["regime"]["status"],
             "llm": llm_ok,
+            "llmError": "" if llm_ok else get_last_llm_error(),
             "btCount": len(bt["records"]),
         }
 

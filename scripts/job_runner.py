@@ -15,9 +15,8 @@ from usstock.core.io import DATA_DIR, file_lock
 from usstock.core.notify import send_webhook
 from usstock.domain.backtest import run_backtest_eval
 from usstock.domain.battle import generate_battle_plan, refresh_battle_live
-from usstock.domain.llm_review import generate_enriched_daily_review
+from usstock.domain.llm_review import generate_enriched_daily_review, get_last_llm_error
 from usstock.domain.premarket import run_premarket_scan
-from usstock.domain.tos import export_tos_watchlist
 from usstock.domain.universe import build_active_universe
 from usstock.domain.weekly import run_weekly_scan
 from usstock.market.calendar import NY_TZ, is_us_trading_day
@@ -68,13 +67,10 @@ def run_job(job: str, *, force: bool = False, dry_run: bool = False, db_path: Pa
         elif job == "postclose":
             final_doc, llm_ok = generate_enriched_daily_review(use_cache=False, save=True)
             as_of = str(final_doc["date"])
-            export_tos_watchlist(
-                [p["symbol"] for p in final_doc.get("positionActions", [])],
-                [f["symbol"] for f in final_doc.get("focusList", [])],
-            )
             bt = run_backtest_eval(use_cache=True)
             pruned = prune_old_cache(max_age_days=7)
-            summary = f"daily={as_of}, llm={'on' if llm_ok else 'off'}, bt={len(bt['records'])}, pruned={pruned}"
+            llm_tag = "on" if llm_ok else f"off({get_last_llm_error() or 'unknown'})"
+            summary = f"daily={as_of}, llm={llm_tag}, bt={len(bt['records'])}, pruned={pruned}"
             reg_lbl = (final_doc.get("regime") or {}).get("label", "")
             conc = (final_doc.get("conclusion") or {}).get("summary", "")
             send_webhook(

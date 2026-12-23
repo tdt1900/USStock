@@ -278,6 +278,32 @@ class TestUSStockPortal(unittest.TestCase):
                 self.assertIn("今日作战台", client.get("/").text)
                 self.assertIn("已成交 / 成交率", client.get("/backtest").text)
 
+    def test_api_daily_generate_reports_llm_status_and_error(self) -> None:
+        fake_doc = {"date": "2026-12-23", "regime": {"status": "GREEN"}}
+        with (
+            mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+            mock.patch("usstock.portal.routes_analytics.generate_enriched_daily_review", return_value=(fake_doc, False)),
+            mock.patch("usstock.portal.routes_analytics.get_last_llm_error", return_value="HTTP 429: Quota exceeded"),
+            mock.patch("usstock.portal.routes_analytics.run_backtest_eval", return_value={"records": []}),
+        ):
+            client = TestClient(self.app)
+            resp = client.post("/api/daily/generate")
+            self.assertEqual(resp.status_code, 202)
+            tid = resp.json()["taskId"]
+            import time
+
+            status_payload: dict[str, object] = {}
+            for _ in range(30):
+                status_payload = client.get(f"/api/tasks/{tid}").json()
+                if status_payload.get("status") != "running":
+                    break
+                time.sleep(0.05)
+            self.assertEqual(status_payload.get("status"), "done")
+            res = status_payload.get("result")
+            self.assertIsInstance(res, dict)
+            self.assertFalse(res["llm"])  # type: ignore[index]
+            self.assertEqual(res["llmError"], "HTTP 429: Quota exceeded")  # type: ignore[index]
+
 
 if __name__ == "__main__":
     unittest.main()

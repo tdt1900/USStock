@@ -189,7 +189,15 @@ function genDailySnapshot() {
       if (!d.taskId) { if (btn) { btn.disabled = false; btn.textContent = '⚡ 一键生成今日盘面快照'; } return; }
       var poll = setInterval(function(){
         fetch('/api/tasks/' + encodeURIComponent(d.taskId)).then(function(r){ return r.json(); }).then(function(t){
-          if (t.status === 'done') { clearInterval(poll); location.reload(); }
+          if (t.status === 'done') {
+            clearInterval(poll);
+            if (t.result && t.result.llm === false && window.usstockToast) {
+              usstockToast('已生成日复盘，但 AI 催化未生效：' + (t.result.llmError || '请检查 /settings 配置'));
+              setTimeout(function(){ location.reload(); }, 1800);
+            } else {
+              location.reload();
+            }
+          }
           else if (t.status === 'failed') {
             clearInterval(poll);
             if (window.usstockToast) usstockToast('生成失败: ' + (t.error || ''));

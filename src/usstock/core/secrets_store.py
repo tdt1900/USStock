@@ -38,7 +38,7 @@ SECRET_LABELS: dict[str, str] = {
     "USSTOCK_GEMINI_API_KEY": "Gemini API Key（无头盘后复盘）",
     "USSTOCK_LLM_API_KEY": "OpenAI 兼容 API Key（预留）",
     "USSTOCK_LLM_BASE_URL": "LLM Base URL（预留）",
-    "USSTOCK_LLM_MODEL": "LLM 模型名（预留）",
+    "USSTOCK_LLM_MODEL": "LLM 模型名（可选，默认 gemini-3.5-flash-lite）",
     "USSTOCK_PORTAL_TOKEN": "Portal 登录口令（服务端只读托管）",
     "USSTOCK_SESSION_SECRET": "Session 签名密钥（服务端只读托管）",
     "USSTOCK_PORTAL_URL": "Portal 访问地址（服务端只读托管）",
