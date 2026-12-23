@@ -17,7 +17,7 @@ from usstock.domain.analytics import (
     toggle_watchlist_symbol,
 )
 from usstock.domain.backtest import run_backtest_eval
-from usstock.domain.regime import build_daily_draft
+from usstock.domain.llm_review import generate_enriched_daily_review
 from usstock.portal import routes_api
 
 router = APIRouter()
@@ -77,8 +77,14 @@ def api_positions_simulate(
 @router.post("/api/daily/generate")
 def api_daily_generate() -> JSONResponse:
     def _run() -> dict[str, Any]:
-        draft = build_daily_draft(use_cache=True, save=True)
+        final_doc, llm_ok = generate_enriched_daily_review(use_cache=True, save=True)
         bt = run_backtest_eval(use_cache=True)
-        return {"ok": True, "date": draft["date"], "regime": draft["regime"]["status"], "btCount": len(bt["records"])}
+        return {
+            "ok": True,
+            "date": final_doc["date"],
+            "regime": final_doc["regime"]["status"],
+            "llm": llm_ok,
+            "btCount": len(bt["records"]),
+        }
 
     return routes_api._launch_bg_task("daily_generate", _run)

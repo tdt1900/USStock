@@ -10,7 +10,7 @@ from pathlib import Path
 
 from usstock.core.io import DAILY_DIR, read_json
 from usstock.domain.backtest import run_backtest_eval
-from usstock.domain.regime import build_daily_draft
+from usstock.domain.llm_review import generate_enriched_daily_review
 from usstock.domain.review import validate_review_dict
 
 
@@ -23,8 +23,8 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.draft:
-        draft = build_daily_draft(use_cache=not args.no_cache, save=True)
-        print(f"[OK] Draft generated -> data/daily/{draft['date']}.json ({draft['regime']['label']})")
+        draft, llm_ok = generate_enriched_daily_review(use_cache=not args.no_cache, save=True)
+        print(f"[OK] Draft generated -> data/daily/{draft['date']}.json ({draft['regime']['label']}, llm={'on' if llm_ok else 'off'})")
         return
 
     target = Path(args.json_path) if args.json_path else (sorted(DAILY_DIR.glob("*.json"))[-1] if DAILY_DIR.exists() and list(DAILY_DIR.glob("*.json")) else None)

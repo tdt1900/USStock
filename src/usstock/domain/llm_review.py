@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 import urllib.error
 import urllib.request
 from typing import Any
 
+from usstock.core.io import DAILY_DIR, atomic_write_json, list_json_dates, read_json
 from usstock.core.secrets_store import get_secret
+from usstock.domain.regime import build_daily_draft
 from usstock.domain.review import validate_review_dict
 
-_DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+_LOG = logging.getLogger(__name__)
+_DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 _DEFAULT_OPENAI_BASE = "https://api.openai.com/v1"
 _DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
@@ -168,14 +172,34 @@ def enrich_daily_draft_with_llm(
             base = get_secret("USSTOCK_LLM_BASE_URL") or _DEFAULT_OPENAI_BASE
             model = get_secret("USSTOCK_LLM_MODEL") or _DEFAULT_OPENAI_MODEL
             raw_text = _call_openai_compat(prompt, llm_key, base, model)
-    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")[:300]
+        _LOG.warning("LLM HTTP error %s: %s", exc.code, body)
+        return draft, False
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError) as exc:
+        _LOG.warning("LLM request failed (%s): %s", type(exc).__name__, exc)
         return draft, False
 
     parsed = _extract_json_block(raw_text)
     if not parsed:
+        _LOG.warning("LLM returned non-JSON response (len=%d)", len(raw_text))
         return draft, False
 
     enriched = _apply_narrative(draft, parsed)
-    if validate_review_dict(enriched):
+    errs = validate_review_dict(enriched)
+    if errs:
+        _LOG.warning("LLM enriched draft failed SSOT validation: %s", errs[:3])
         return draft, False
     return enriched, True
+
+
+def generate_enriched_daily_review(*, use_cache: bool = True, save: bool = True) -> tuple[dict[str, Any], bool]:
+    """Build daily draft, enrich narrative via configured LLM if available, and optionally save SSOT JSON."""
+    draft = build_daily_draft(use_cache=use_cache, save=False)
+    as_of = str(draft["date"])
+    prev_dates = [d for d in list_json_dates(DAILY_DIR) if d != as_of]
+    prev_doc = read_json(DAILY_DIR / f"{prev_dates[0]}.json") if prev_dates else None
+    final_doc, llm_ok = enrich_daily_draft_with_llm(draft, prev_doc)
+    if save:
+        atomic_write_json(DAILY_DIR / f"{as_of}.json", final_doc)
+    return final_doc, llm_ok

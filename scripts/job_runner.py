@@ -11,13 +11,12 @@ from datetime import datetime, time as dt_time
 from pathlib import Path
 
 from usstock.core.db import finish_job_run, has_successful_run, recent_job_runs, start_job_run
-from usstock.core.io import DAILY_DIR, DATA_DIR, atomic_write_json, file_lock, list_json_dates, read_json
+from usstock.core.io import DATA_DIR, file_lock
 from usstock.core.notify import send_webhook
 from usstock.domain.backtest import run_backtest_eval
 from usstock.domain.battle import generate_battle_plan, refresh_battle_live
-from usstock.domain.llm_review import enrich_daily_draft_with_llm
+from usstock.domain.llm_review import generate_enriched_daily_review
 from usstock.domain.premarket import run_premarket_scan
-from usstock.domain.regime import build_daily_draft
 from usstock.domain.tos import export_tos_watchlist
 from usstock.domain.universe import build_active_universe
 from usstock.domain.weekly import run_weekly_scan
@@ -67,12 +66,8 @@ def run_job(job: str, *, force: bool = False, dry_run: bool = False, db_path: Pa
                     "\n".join(new_alerts) + f"\n立即处理：{portal_url}/battle?date={bdoc['date']}",
                 )
         elif job == "postclose":
-            prev_dates = list_json_dates(DAILY_DIR)
-            prev_doc = read_json(DAILY_DIR / f"{prev_dates[0]}.json") if prev_dates else None
-            draft = build_daily_draft(use_cache=False, save=False)
-            final_doc, llm_ok = enrich_daily_draft_with_llm(draft, prev_doc)
+            final_doc, llm_ok = generate_enriched_daily_review(use_cache=False, save=True)
             as_of = str(final_doc["date"])
-            atomic_write_json(DAILY_DIR / f"{as_of}.json", final_doc)
             export_tos_watchlist(
                 [p["symbol"] for p in final_doc.get("positionActions", [])],
                 [f["symbol"] for f in final_doc.get("focusList", [])],
