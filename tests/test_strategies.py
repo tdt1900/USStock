@@ -157,6 +157,103 @@ class TestStrategies(unittest.TestCase):
         self.assertEqual(plan["budget"]["maxSlots"], 0)
         self.assertIn("占满策略上限 1 槽", plan["modeNote"])
 
+    def test_multi_strategy_precompute_zero_latency_switch_and_live_refresh(self) -> None:
+        from usstock.domain.battle import generate_battle_plan, mark_pick_filled, refresh_battle_live
+        from usstock.domain.battle_views import resolve_battle_view
+
+        idx = pd.bdate_range("2026-08-01", periods=70)
+        base_df = pd.DataFrame(
+            {"Open": [100.0] * 70, "High": [101.0] * 70, "Low": [99.0] * 70, "Close": [100.0] * 70, "Volume": [1e6] * 70},
+            index=idx,
+        )
+        # Construct a stock that triggers SNAPBACK_BURST (not SNIPER_EP)
+        sb_c = [80.0 + i * 0.5 for i in range(66)] + [112.0, 110.0, 109.5, 113.5]
+        sb_o = [c - 0.2 for c in sb_c[:66]] + [113.0, 111.8, 110.5, 109.8]
+        sb_h = [max(o, c) + 0.5 for o, c in zip(sb_o, sb_c, strict=True)]
+        sb_l = [min(o, c) - 0.6 for o, c in zip(sb_o, sb_c, strict=True)]
+        sb_df = pd.DataFrame({"Open": sb_o, "High": sb_h, "Low": sb_l, "Close": sb_c, "Volume": [1e6] * 70}, index=idx)
+
+        pos_cfg = {
+            "accountEquity": 100000.0,
+            "strategyProfile": "SNIPER_EP",
+            "defaultRiskPct": 2.5,
+            "maxOpenHeatPct": 2.5,
+            "maxSinglePosPct": 90.0,
+            "lockProfitR": 2.5,
+            "positions": [],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "battle"
+            pfile = Path(td) / "positions.json"
+            pfile.write_text(json.dumps(pos_cfg), encoding="utf-8")
+            with (
+                mock.patch("usstock.domain.battle.load_positions_config", return_value=pos_cfg),
+                mock.patch("usstock.domain.battle.load_active_universe", return_value=(["PLTR"], {})),
+                mock.patch("usstock.domain.battle.load_universe_config", return_value={}),
+                mock.patch("usstock.domain.battle.load_themes_config", return_value={}),
+                mock.patch("usstock.domain.positions.load_themes_config", return_value={}),
+                mock.patch("usstock.domain.positions.load_universe_config", return_value={}),
+                mock.patch(
+                    "usstock.domain.battle.compute_market_regime",
+                    return_value={"regime": {"status": "GREEN", "label": "GREEN"}, "asOf": idx[-1].strftime("%Y-%m-%d")},
+                ),
+            ):
+                doc = generate_battle_plan(
+                    use_cache=True, check_earnings=False, save=True, base_dir=bdir, ohlcv_override={"SPY": base_df, "PLTR": sb_df}
+                )
+
+            # 1) All 3 strategies precomputed in one pass
+            plans = doc.get("plansByStrategy") or {}
+            self.assertEqual(set(plans.keys()), {"SNIPER_EP", "SNAPBACK_BURST", "CLASSIC_MOAT"})
+            self.assertEqual(len(plans["SNIPER_EP"]["picks"]), 0)
+            self.assertEqual([p["symbol"] for p in plans["SNAPBACK_BURST"]["picks"]], ["PLTR"])
+
+            # 2) ALL view aggregates picks from non-default strategies without recalculating
+            all_view = resolve_battle_view(doc, view_mode="ALL", active_strategy_id="SNIPER_EP")
+            self.assertGreaterEqual(all_view["total_signals"], 1)
+            self.assertIn("PLTR", [p["symbol"] for p in all_view["view_doc"]["picks"]])
+            sb_card = next(c for c in all_view["strategy_cards"] if c["id"] == "SNAPBACK_BURST")
+            self.assertEqual(sb_card["statusLabel"], "1 只可买")
+            self.assertEqual(sb_card["pickSymbols"], ["PLTR"])
+
+            # 3) Live refresh updates picks inside non-default strategy plans too
+            sb_pick = plans["SNAPBACK_BURST"]["picks"][0]
+            trig = sb_pick["entryTrigger"]
+            live_p = trig - 0.1 if sb_pick["orderMode"] == "PULLBACK_LIMIT" else trig + 0.2
+            with mock.patch("usstock.domain.battle.load_positions_config", return_value=pos_cfg):
+                ref_doc, _ = refresh_battle_live(
+                    doc["date"], save=True, base_dir=bdir, moves_override={"PLTR": {"price": live_p, "chg_pct": 1.5, "ts": "10:05"}}
+                )
+            self.assertEqual(ref_doc["plansByStrategy"]["SNAPBACK_BURST"]["picks"][0]["state"], "TRIGGERED")
+
+            # 4) Fill works on a pick belonging to a non-default strategy
+            filled_doc = mark_pick_filled(
+                doc["date"], "PLTR", fill_price=trig + 0.1, shares=50, stop_price=105.0,
+                strategy_id="SNAPBACK_BURST", base_dir=bdir, positions_path=pfile,
+            )
+            self.assertEqual(filled_doc["plansByStrategy"]["SNAPBACK_BURST"]["picks"][0]["state"], "FILLED")
+
+            # 5) Portal /battle switches strategy view with GET query without mutating positions.json
+            with (
+                mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False),
+                mock.patch("usstock.domain.battle.BATTLE_DIR", bdir),
+                mock.patch("usstock.domain.positions.POSITIONS_PATH", pfile),
+            ):
+                client = TestClient(portal_app.create_app())
+                r_all = client.get(f"/battle?date={doc['date']}")
+                self.assertEqual(r_all.status_code, 200)
+                self.assertIn("多策略信号总览", r_all.text)
+                self.assertIn("PLTR", r_all.text)
+                r_sb = client.get(f"/battle?date={doc['date']}&strategy=SNAPBACK_BURST")
+                self.assertEqual(r_sb.status_code, 200)
+                self.assertIn("强势股急杀反包", r_sb.text)
+                self.assertEqual(json.loads(pfile.read_text(encoding="utf-8"))["strategyProfile"], "SNIPER_EP")
+
+            # 6) Legacy single-strategy doc (without plansByStrategy) gracefully falls back
+            legacy_doc = {k: v for k, v in doc.items() if k != "plansByStrategy"}
+            leg_view = resolve_battle_view(legacy_doc, view_mode="SNAPBACK_BURST", active_strategy_id="SNIPER_EP")
+            self.assertIn("旧版单策略数据", leg_view["view_doc"]["modeNote"])
+
 
 if __name__ == "__main__":
     unittest.main()

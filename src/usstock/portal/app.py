@@ -67,9 +67,16 @@ def _register_page_routes(app: FastAPI) -> None:
         return HTMLResponse(views.render_page("portal/home.html", views.build_home_context(auth_enabled=bool(auth.expected_token()))))
 
     @app.get("/battle", response_class=HTMLResponse)
-    def battle_page(date: str | None = Query(default=None), flash: str = Query(default="")) -> HTMLResponse:
+    def battle_page(
+        date: str | None = Query(default=None),
+        strategy: str | None = Query(default=None),
+        flash: str = Query(default=""),
+    ) -> HTMLResponse:
         return HTMLResponse(
-            views.render_page("portal/battle.html", views.build_battle_context(date=date, auth_enabled=bool(auth.expected_token()), flash=flash))
+            views.render_page(
+                "portal/battle.html",
+                views.build_battle_context(date=date, strategy=strategy, auth_enabled=bool(auth.expected_token()), flash=flash),
+            )
         )
 
     @app.get("/daily", response_class=HTMLResponse)
@@ -361,29 +368,38 @@ def _register_journal_and_settings_routes(app: FastAPI) -> None:
         shares: float = Form(...),
         stop_price: float = Form(...),
         note: str = Form(default=""),
+        strategy_id: str = Form(default=""),
+        view_strategy: str = Form(default="ALL"),
     ) -> Response:
+        strat_qs = f"&strategy={urllib.parse.quote(view_strategy)}" if view_strategy else ""
         if not _all_finite(fill_price, shares, stop_price) or fill_price <= 0 or shares <= 0 or stop_price <= 0:
-            return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote('成交参数无效')}", status_code=303)
+            return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}{strat_qs}&flash={urllib.parse.quote('成交参数无效')}", status_code=303)
         try:
-            mark_pick_filled(trade_date, symbol, fill_price=fill_price, shares=shares, stop_price=stop_price, note=note)
+            mark_pick_filled(
+                trade_date, symbol, fill_price=fill_price, shares=shares, stop_price=stop_price,
+                note=note, strategy_id=strategy_id.strip() or None,
+            )
             routes_api.invalidate_eval_cache()
             msg = f"已确认成交 {symbol.strip().upper()} 并写入持仓台账"
         except Exception as exc:
             msg = f"操作失败：{exc}"
-        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote(msg)}", status_code=303)
+        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}{strat_qs}&flash={urllib.parse.quote(msg)}", status_code=303)
 
     @app.post("/battle/skip")
     def battle_skip(
         trade_date: str = Form(...),
         symbol: str = Form(...),
         reason: str = Form(default=""),
+        strategy_id: str = Form(default=""),
+        view_strategy: str = Form(default="ALL"),
     ) -> Response:
+        strat_qs = f"&strategy={urllib.parse.quote(view_strategy)}" if view_strategy else ""
         try:
-            mark_pick_skipped(trade_date, symbol, reason=reason)
+            mark_pick_skipped(trade_date, symbol, reason=reason, strategy_id=strategy_id.strip() or None)
             msg = f"已将 {symbol.strip().upper()} 标记为放弃"
         except Exception as exc:
             msg = f"操作失败：{exc}"
-        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}&flash={urllib.parse.quote(msg)}", status_code=303)
+        return RedirectResponse(f"/battle?date={urllib.parse.quote(trade_date)}{strat_qs}&flash={urllib.parse.quote(msg)}", status_code=303)
 
 
 def create_app() -> FastAPI:

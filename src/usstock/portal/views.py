@@ -10,6 +10,7 @@ from usstock.core.secrets_store import list_settings_view
 from usstock.domain.analytics import build_journal_analytics, build_universe_enriched, get_market_status, load_watchlist
 from usstock.domain.backtest import battle_execution_summary, summarize_backtest
 from usstock.domain.battle import load_battle_plan
+from usstock.domain.battle_views import resolve_battle_view
 from usstock.domain.broker import list_broker_adapters
 from usstock.domain.journal import load_journal_lots, summarize_journal
 from usstock.domain.positions import load_positions_config
@@ -372,20 +373,30 @@ def build_daily_context(date: str | None = None, *, auth_enabled: bool = False) 
     return ctx
 
 
-def build_battle_context(date: str | None = None, *, auth_enabled: bool = False, flash: str = "") -> dict[str, Any]:
-    doc, dates = load_battle_plan(date)
-    selected = doc["date"] if doc else (dates[0] if dates else None)
+def build_battle_context(
+    date: str | None = None,
+    *,
+    strategy: str | None = None,
+    auth_enabled: bool = False,
+    flash: str = "",
+) -> dict[str, Any]:
+    raw_doc, dates = load_battle_plan(date)
+    selected = raw_doc["date"] if raw_doc else (dates[0] if dates else None)
     pos_cfg = load_positions_config()
     active_strategy = get_strategy_profile(pos_cfg.get("strategyProfile"))
+    resolved = resolve_battle_view(raw_doc, view_mode=strategy, active_strategy_id=active_strategy["id"])
     ctx = base_ctx("battle", f"今日作战 · {selected}" if selected else "今日作战", auth_enabled=auth_enabled)
     ctx.update(
         {
-            "doc": doc,
+            "doc": resolved["view_doc"],
             "all_dates": dates,
             "selected_date": selected,
             "brokers": list_broker_adapters(),
-            "strategies": list_strategy_profiles(active_strategy["id"]),
+            "strategies": resolved["strategy_cards"],
             "active_strategy": active_strategy,
+            "view_mode": resolved["view_mode"],
+            "total_signals": resolved["total_signals"],
+            "strategies_with_picks": resolved["strategies_with_picks"],
             "flash": flash,
         }
     )

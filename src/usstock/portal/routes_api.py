@@ -187,7 +187,9 @@ def api_battle(date: str | None = Query(default=None)) -> JSONResponse:
 def api_battle_generate(check_earnings: bool = Query(default=True), async_mode: bool = Query(default=False)) -> JSONResponse:
     def _run() -> dict[str, Any]:
         doc = generate_battle_plan(use_cache=True, check_earnings=check_earnings, save=True)
-        return {"ok": True, "date": doc["date"], "mode": doc["mode"], "picksCount": len(doc.get("picks", []))}
+        plans = doc.get("plansByStrategy") if isinstance(doc.get("plansByStrategy"), dict) else {}
+        total_signals = sum(len(p.get("picks", [])) for p in plans.values() if isinstance(p, dict)) if plans else len(doc.get("picks", []))
+        return {"ok": True, "date": doc["date"], "mode": doc["mode"], "picksCount": len(doc.get("picks", [])), "totalSignals": total_signals}
 
     if async_mode:
         return _launch_bg_task("battle_generate", _run)
