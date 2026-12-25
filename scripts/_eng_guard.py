@@ -33,6 +33,44 @@ def _declared_deps() -> set[str]:
     return names
 
 
+_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+_STICKY_THEAD_RE = re.compile(r"thead\s+th\s*\{[^}]*position\s*:\s*sticky", re.IGNORECASE)
+_INIT_FOCUS_RE = re.compile(
+    r"addEventListener\(\s*['\"](?:DOMContentLoaded|pageshow|load)['\"][^)]*function[^{]*\{[^}]*\.focus\(",
+    re.DOTALL,
+)
+
+
+def _check_ui_guards() -> list[str]:
+    errors: list[str] = []
+    styles_py = REPO_ROOT / "src" / "usstock" / "portal" / "styles.py"
+    if styles_py.exists():
+        stxt = styles_py.read_text(encoding="utf-8")
+        if "backdrop-filter" in stxt:
+            errors.append("src/usstock/portal/styles.py: backdrop-filter forbidden by DESIGN.md")
+        if _STICKY_THEAD_RE.search(stxt):
+            errors.append("src/usstock/portal/styles.py: sticky thead th forbidden by DESIGN.md")
+
+    for tf in (REPO_ROOT / ".agents" / "templates").rglob("*.html"):
+        txt = tf.read_text(encoding="utf-8")
+        rel = tf.relative_to(REPO_ROOT)
+        if re.search(r"https?://(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)", txt):
+            errors.append(f"{rel}: external CDN link forbidden")
+        if (":" + "root {") in txt:
+            errors.append(f"{rel}: hardcoded CSS root block forbidden (use ui_tokens.ROOT_CSS)")
+        if re.search(r"<[^>]+\bautofocus\b", txt, re.IGNORECASE):
+            errors.append(f"{rel}: HTML autofocus attribute forbidden (never auto-focus inputs on page load/switch)")
+        if "backdrop-filter" in txt:
+            errors.append(f"{rel}: backdrop-filter forbidden by DESIGN.md")
+        if _STICKY_THEAD_RE.search(txt):
+            errors.append(f"{rel}: sticky thead th forbidden by DESIGN.md")
+        if _EMOJI_RE.search(txt):
+            errors.append(f"{rel}: decorative emoji forbidden by DESIGN.md")
+        if _INIT_FOCUS_RE.search(txt):
+            errors.append(f"{rel}: calling .focus() inside page-load lifecycle forbidden by DESIGN.md")
+    return errors
+
+
 def check_all_guards() -> list[str]:
     errors: list[str] = []
     deps = _declared_deps()
@@ -68,16 +106,8 @@ def check_all_guards() -> list[str]:
                 if mod and mod not in STDLIB and mod.lower() not in deps:
                     errors.append(f"{rel}: undeclared third-party import '{mod}'")
 
-    # 3. Templates: no external CDN URLs, no hardcoded :root, no autofocus
-    for tf in (REPO_ROOT / ".agents" / "templates").rglob("*.html"):
-        txt = tf.read_text(encoding="utf-8")
-        rel = tf.relative_to(REPO_ROOT)
-        if re.search(r"https?://(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)", txt):
-            errors.append(f"{rel}: external CDN link forbidden")
-        if (":" + "root {") in txt:
-            errors.append(f"{rel}: hardcoded CSS root block forbidden (use ui_tokens.ROOT_CSS)")
-        if re.search(r"\bautofocus\b", txt, re.IGNORECASE):
-            errors.append(f"{rel}: HTML autofocus attribute forbidden (never auto-focus inputs on page load/switch)")
+    # 3. Templates & Portal UI guardrails
+    errors.extend(_check_ui_guards())
 
     # 4. Skill size budget
     for sf in (REPO_ROOT / ".agents" / "skills").glob("*/SKILL.md"):

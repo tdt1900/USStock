@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from usstock.core.db import recent_job_runs
 from usstock.core.io import BACKTEST_DIR, DATA_DIR, read_json
 from usstock.core.notify import send_webhook
+from usstock.domain.analytics import load_watchlist
 from usstock.domain.battle import generate_battle_plan, load_battle_plan, refresh_battle_live
 from usstock.domain.broker import list_broker_adapters
 from usstock.domain.deep_dive import analyze_ticker
@@ -125,6 +126,8 @@ def api_deep_dive(
             include_intraday=not fast,
             ignore_gates=ignore_gates,
         )
+        sym_up = str(data.get("symbol") or symbol).upper()
+        data.setdefault("pinned", any(str(w.get("symbol", "")).upper() == sym_up for w in load_watchlist()))
         return JSONResponse(data)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=404)

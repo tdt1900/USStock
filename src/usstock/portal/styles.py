@@ -443,7 +443,7 @@ details.fold-card .fold-body { padding: var(--space-5) var(--space-6); }
   .mkt-et-hide { display: none; }
   .btn, .btn-xs, .seg-btn, .copy-btn, .star-btn, .ticker { position: relative; }
   .btn::after, .btn-xs::after, .seg-btn::after, .copy-btn::after, .star-btn::after, .ticker::after {
-    content: ""; position: absolute; inset: -8px 0;
+    content: ""; position: absolute; inset: -6px 0;
   }
 }
 """

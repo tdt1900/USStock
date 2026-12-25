@@ -34,7 +34,7 @@
       <div class="search-wrap">
         <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
         <label class="sr-only" for="navSymInput">搜索股票代码</label>
-        <input id="navSymInput" type="search" name="sym" placeholder="代码..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore readonly onpointerdown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" onblur="this.setAttribute('readonly','')" onkeydown="if(event.key==='Enter'){event.preventDefault();var v=this.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}}">
+        <input id="navSymInput" type="search" name="sym" placeholder="代码..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore readonly onpointerdown="window.__usstockNavGesture=true;this.removeAttribute('readonly')" ontouchstart="window.__usstockNavGesture=true;this.removeAttribute('readonly')" onfocus="if(window.__usstockNavGesture)this.removeAttribute('readonly')" onblur="window.__usstockNavGesture=false;this.setAttribute('readonly','')" onkeydown="if(event.key==='Enter'){event.preventDefault();var v=this.value.trim().toUpperCase();if(!v)return;if(!/^[A-Z][A-Z0-9.\-]{0,11}$/.test(v)){if(window.usstockToast)usstockToast('股票代码格式无效',true);return;}if(window.openStockDrawer){openStockDrawer(v);}}">
       </div>
       <button class="btn btn-alt btn-xs mono" type="button" onclick="window.openCmdK&&openCmdK()" aria-label="打开快捷指令面板">⌘K</button>
     </div>
@@ -103,7 +103,7 @@
   }
   window.usstockToast = showToast;
   window.usstockEsc = function(s) {
-    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   };
   window.toggleMobileNav = function() {
     var links = document.getElementById('navLinks');
@@ -220,20 +220,40 @@
     }
   });
   var hasUserGesture = false;
-  function markUserGesture() { hasUserGesture = true; }
+  window.__usstockNavGesture = false;
+  function markUserGesture(e) {
+    hasUserGesture = true;
+    if (e && (e.type === 'keydown' || (e.target && e.target.id === 'navSymInput'))) {
+      window.__usstockNavGesture = true;
+    }
+  }
   ['pointerdown', 'touchstart', 'keydown'].forEach(function(ev){
     document.addEventListener(ev, markUserGesture, true);
   });
+  function lockNavSearch() {
+    var navInp = document.getElementById('navSymInput');
+    if (!navInp) return;
+    if (document.activeElement === navInp && typeof navInp.blur === 'function') {
+      navInp.blur();
+    }
+    navInp.setAttribute('readonly', '');
+    window.__usstockNavGesture = false;
+  }
   function blurInitialInput() {
     var el = document.activeElement;
     if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && typeof el.blur === 'function') {
       el.blur();
     }
-    var navInp = document.getElementById('navSymInput');
-    if (navInp && !hasUserGesture) navInp.setAttribute('readonly', '');
+    if (!hasUserGesture) lockNavSearch();
   }
   document.addEventListener('focusin', function(e){
-    if (!hasUserGesture && e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && typeof e.target.blur === 'function') {
+    if (!e.target || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.target.id === 'navSymInput' && !window.__usstockNavGesture) {
+      e.target.blur();
+      e.target.setAttribute('readonly', '');
+      return;
+    }
+    if (!hasUserGesture && typeof e.target.blur === 'function') {
       e.target.blur();
     }
   }, true);
@@ -241,7 +261,7 @@
   window.addEventListener('load', function(){ if (!hasUserGesture) blurInitialInput(); });
   window.addEventListener('pageshow', function(){ hasUserGesture = false; blurInitialInput(); });
   document.addEventListener('visibilitychange', function(){
-    if (!document.hidden) { hasUserGesture = false; blurInitialInput(); }
+    if (!document.hidden) lockNavSearch();
   });
 
   setInterval(function(){

@@ -35,7 +35,27 @@
   window.closeStockDrawer = closeStockDrawer;
 
   function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  function renderDrawerError(message, sym) {
+    var body = document.getElementById('drBody');
+    if (!body) return;
+    body.innerHTML = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'err-inline';
+    var span = document.createElement('span');
+    span.textContent = message;
+    wrap.appendChild(span);
+    if (sym) {
+      var btn = document.createElement('button');
+      btn.className = 'btn btn-alt btn-xs';
+      btn.type = 'button';
+      btn.textContent = '重试';
+      btn.addEventListener('click', function(){ window.openStockDrawer(sym); });
+      wrap.appendChild(btn);
+    }
+    body.appendChild(wrap);
   }
 
   function renderDrawer(d) {
@@ -79,7 +99,7 @@
       + '      <button class="seg-btn dr-bar-btn is-on" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',90,this)">3M</button>'
       + '      <button class="seg-btn dr-bar-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',150,this)">6M</button>'
       + '    </div>'
-      + '    <button class="btn btn-alt btn-xs" type="button" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\')">加入自选</button>'
+      + '    <button id="drStarBtn" class="btn btn-alt btn-xs' + (d.pinned ? ' is-on' : '') + '" type="button" aria-pressed="' + (d.pinned ? 'true' : 'false') + '" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\',this)">' + (d.pinned ? '已自选' : '加入自选') + '</button>'
       + '  </div>'
       + '</div>'
       + '<div id="drChart" style="border:1px solid var(--line-default);border-radius:var(--radius-panel);overflow:hidden;margin-bottom:10px;min-height:360px;background:var(--bg-panel);"></div>'
@@ -135,7 +155,7 @@
       .then(function(res){
         if (seq !== reqSeq) return;
         if (!res.ok) {
-          document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>诊断失败：' + esc(res.j.error || '未知错误') + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
+          renderDrawerError('诊断失败：' + (res.j.error || '未知错误'), sym);
           return;
         }
         var d = res.j;
@@ -151,7 +171,7 @@
       })
       .catch(function(err){
         if (seq !== reqSeq) return;
-        document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>网络异常：' + esc(err) + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
+        renderDrawerError('网络异常：' + err, sym);
       });
   }
 
@@ -183,12 +203,20 @@
       });
   };
 
-  window.toggleDrawerStar = function(sym) {
+  window.toggleDrawerStar = function(sym, btn) {
     var fd = new FormData();
     fd.append('symbol', sym);
     fetch('/api/watchlist/toggle', { method: 'POST', body: fd })
       .then(function(r){ return r.json(); })
-      .then(function(d){ if (window.usstockToast) usstockToast(d.pinned ? ('已加入自选 ' + sym) : ('已取消自选 ' + sym)); })
+      .then(function(d){
+        var target = btn || document.getElementById('drStarBtn');
+        if (target) {
+          target.textContent = d.pinned ? '已自选' : '加入自选';
+          target.classList.toggle('is-on', !!d.pinned);
+          target.setAttribute('aria-pressed', d.pinned ? 'true' : 'false');
+        }
+        if (window.usstockToast) usstockToast(d.pinned ? ('已加入自选 ' + sym) : ('已取消自选 ' + sym));
+      })
       .catch(function(){ if (window.usstockToast) usstockToast('自选状态更新失败', true); });
   };
 
@@ -214,6 +242,11 @@
   }
 
   window.openStockDrawer = function(sym) {
+    sym = String(sym == null ? '' : sym).trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9.\-]{0,11}$/.test(sym)) {
+      if (window.usstockToast) usstockToast('股票代码格式无效', true);
+      return;
+    }
     currentSym = sym;
     var seq = ++reqSeq;
     if (!lastFocused) lastFocused = document.activeElement;
@@ -231,7 +264,7 @@
       .then(function(res){
         if (seq !== reqSeq) return;
         if (!res.ok) {
-          document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>诊断失败：' + esc(res.j.error || '未知错误') + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
+          renderDrawerError('诊断失败：' + (res.j.error || '未知错误'), sym);
           return;
         }
         var d = res.j;
@@ -243,6 +276,10 @@
           d.nextEarnings = '拉取中...';
         }
         renderDrawer(d);
+        var chartEl = document.getElementById('drChart');
+        if (chartEl && window.USStockCharts) {
+          USStockCharts.renderLoadingSkeleton(chartEl, '正在加载 ' + d.symbol + ' K 线...');
+        }
         runHeatSim(d.symbol, d.tosOrder && d.tosOrder.entryTrigger, d.tosOrder && d.tosOrder.stopPrice, d.riskPct);
         chartP.then(function(cp){
           if (seq !== reqSeq) return;
@@ -266,7 +303,7 @@
       })
       .catch(function(err){
         if (seq !== reqSeq) return;
-        document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>网络异常：' + esc(err) + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
+        renderDrawerError('网络异常：' + err, sym);
       });
   };
 

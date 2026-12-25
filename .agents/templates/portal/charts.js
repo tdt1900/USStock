@@ -17,7 +17,9 @@
       text: tok('--chart-text', '#8E929B'),
       primary: tok('--text-primary', '#F5F6F8'),
       up: tok('--up', '#00B574'),
+      upBg: tok('--up-bg', 'rgba(0, 181, 116, 0.12)'),
       down: tok('--down', '#F6465D'),
+      downBg: tok('--down-bg', 'rgba(246, 70, 93, 0.12)'),
       volUp: tok('--vol-up', 'rgba(0, 181, 116, 0.36)'),
       volDown: tok('--vol-down', 'rgba(246, 70, 93, 0.36)'),
       accent: tok('--accent', '#2D7BFF'),
@@ -47,11 +49,40 @@
     return { cv: cv, ctx: ctx, w: w, h: h };
   }
 
+  function disconnectObserver(container) {
+    if (container && container._ro) {
+      container._ro.disconnect();
+      container._ro = null;
+    }
+  }
+
+  function observeResize(container, redrawFn) {
+    if (typeof ResizeObserver === 'undefined' || !container) return;
+    disconnectObserver(container);
+    var lastW = container.clientWidth;
+    container._ro = new ResizeObserver(function(){
+      var nw = container.clientWidth;
+      if (nw && Math.abs(nw - lastW) > 8) {
+        lastW = nw;
+        requestAnimationFrame(redrawFn);
+      }
+    });
+    container._ro.observe(container);
+  }
+
   function renderLoadingState(container, label) {
-    container.innerHTML = '<div class="empty-box" style="text-align:center;" aria-busy="true">' + (label || '正在加载 K 线数据...') + '</div>';
+    disconnectObserver(container);
+    container.innerHTML = '';
+    var box = document.createElement('div');
+    box.className = 'empty-box';
+    box.style.textAlign = 'center';
+    box.setAttribute('aria-busy', 'true');
+    box.textContent = label || '正在加载 K 线数据...';
+    container.appendChild(box);
   }
 
   function renderChartError(container, message, onRetry) {
+    disconnectObserver(container);
     container.innerHTML = '';
     var wrap = document.createElement('div');
     wrap.className = 'err-inline';
@@ -72,6 +103,7 @@
   function renderCandleChart(container, payload, opts) {
     var bars = (payload && payload.candles) || [];
     if (!bars.length) {
+      disconnectObserver(container);
       container.innerHTML = '<div class="empty-box" style="text-align:center;">暂无 K 线数据</div>';
       return;
     }
@@ -230,20 +262,7 @@
     }
 
     paint(null);
-    if (typeof ResizeObserver !== 'undefined') {
-      if (container._ro) container._ro.disconnect();
-      var lastW = container.clientWidth;
-      container._ro = new ResizeObserver(function(){
-        var nw = container.clientWidth;
-        if (nw && Math.abs(nw - lastW) > 8) {
-          lastW = nw;
-          requestAnimationFrame(function(){
-            renderCandleChart(container, payload, opts);
-          });
-        }
-      });
-      container._ro.observe(container);
-    }
+    observeResize(container, function(){ renderCandleChart(container, payload, opts); });
     s.cv.addEventListener('mousemove', function(e){
       var rect = s.cv.getBoundingClientRect();
       var x = e.clientX - rect.left;
@@ -255,6 +274,7 @@
 
   function renderEquityCurve(container, points) {
     if (!points || points.length < 2) {
+      disconnectObserver(container);
       container.innerHTML = '<div class="empty-box" style="text-align:center;">记账满 1 笔交易后自动生成净值与回撤曲线</div>';
       return;
     }
@@ -291,7 +311,7 @@
     points.forEach(function(p, i){ ctx.lineTo(xOf(i), yOf(p.equity)); });
     ctx.lineTo(xOf(points.length - 1), pad.top + plotH);
     ctx.closePath();
-    ctx.fillStyle = isPositive ? 'rgba(0, 181, 116, 0.12)' : 'rgba(246, 70, 93, 0.12)';
+    ctx.fillStyle = isPositive ? T.upBg : T.downBg;
     ctx.fill();
 
     ctx.beginPath();
@@ -307,10 +327,12 @@
     ctx.font = '500 11px ' + T.fontNum;
     var maxDd = Math.min.apply(null, points.map(function(p){ return p.ddPct; }));
     ctx.fillText('净值: $' + Math.round(vals[vals.length - 1]).toLocaleString() + '  |  最大回撤: ' + maxDd.toFixed(2) + '%', pad.left + 4, 15);
+    observeResize(container, function(){ renderEquityCurve(container, points); });
   }
 
   function renderRHistogram(container, bins) {
     if (!bins || !bins.length) {
+      disconnectObserver(container);
       container.innerHTML = '<div class="empty-box" style="text-align:center;">暂无 R 分布数据</div>';
       return;
     }
@@ -340,6 +362,7 @@
       ctx.font = '11px ' + T.fontNum;
       ctx.fillText(b.label, bx + rw / 2, h - 8);
     });
+    observeResize(container, function(){ renderRHistogram(container, bins); });
   }
 
   window.USStockCharts = {

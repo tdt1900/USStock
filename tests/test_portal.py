@@ -108,7 +108,9 @@ class TestUSStockPortal(unittest.TestCase):
         ):
             resp = TestClient(self.app).get("/api/deep-dive?symbol=SPOT")
             self.assertEqual(resp.status_code, 200)
-            self.assertEqual(resp.json()["symbol"], "SPOT")
+            payload = resp.json()
+            self.assertEqual(payload["symbol"], "SPOT")
+            self.assertIsInstance(payload.get("pinned"), bool)
 
     def test_journal_crud_and_settings_copy_clean(self) -> None:
         csv_text = (
@@ -317,20 +319,33 @@ class TestUSStockPortal(unittest.TestCase):
         self.assertNotIn("backdrop-filter", styles.TERMINAL_CSS)
         self.assertIsNone(re.search(r"thead\s+th\s*\{[^}]*position\s*:\s*sticky", styles.TERMINAL_CSS))
         self.assertIn(".callout-info { border-left-color:", styles.TERMINAL_CSS)
+        self.assertIn("inset: -6px 0;", styles.TERMINAL_CSS)
         with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False):
-            html = TestClient(self.app).get("/").text
+            client = TestClient(self.app)
+            html = client.get("/").text
             self.assertIn("mob-nav", html)
             self.assertIn("homeChartBox", html)
             self.assertNotIn("renderLoadingSkeleton(el, 360)", html)
-            self.assertNotRegex(html, r"\bautofocus\b")
+            self.assertNotRegex(html, r"<[^>]+\bautofocus\b")
             self.assertIn("blurInitialInput", html)
+            self.assertIn("lockNavSearch", html)
+            self.assertIn("onfocus=\"if(window.__usstockNavGesture)this.removeAttribute('readonly')\"", html)
             self.assertNotIn('<form class="nav-search"', html)
             self.assertIn('id="navSymInput" type="search"', html)
             self.assertIn("readonly", html)
+            self.assertIn("&#39;", html)
+            self.assertIn("renderDrawerError", html)
+            self.assertNotIn("onclick=\"openStockDrawer('", html)
+            self.assertIn('id="drStarBtn"', html)
+            charts_js = client.get("/assets/charts.js").text
+            self.assertIn("disconnectObserver", charts_js)
+            self.assertIn("observeResize(container, function(){ renderEquityCurve", charts_js)
+            self.assertIn("observeResize(container, function(){ renderRHistogram", charts_js)
+            self.assertIn("T.upBg", charts_js)
         with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": "secret-token"}, clear=False):
             login_html = TestClient(self.app).get("/login").text
             self.assertIn("background: var(--cta-bg)", login_html)
-            self.assertNotRegex(login_html, r"\bautofocus\b")
+            self.assertNotRegex(login_html, r"<[^>]+\bautofocus\b")
 
 
 if __name__ == "__main__":
