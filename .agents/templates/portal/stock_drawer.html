@@ -1,11 +1,11 @@
 <div id="drawerMask" class="drawer-mask" onclick="closeStockDrawer()"></div>
-<aside id="stockDrawer" class="drawer" aria-hidden="true">
+<aside id="stockDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drTitle" aria-hidden="true">
   <div class="drawer-head">
     <div>
-      <strong id="drTitle" style="font-size:16px;">个股深度诊断 &amp; ToS 算仓</strong>
+      <strong id="drTitle" style="font-size:14px;font-weight:600;">个股深度诊断与 ToS 算仓</strong>
       <div id="drSub" class="sub-line">双击任意代码或顶栏输入代码即可下钻</div>
     </div>
-    <button class="btn btn-alt" type="button" onclick="closeStockDrawer()">关闭 (Esc)</button>
+    <button id="drCloseBtn" class="btn btn-alt btn-xs" type="button" onclick="closeStockDrawer()">关闭 (Esc)</button>
   </div>
   <div class="drawer-body" id="drBody">
     <div class="empty-box">请输入股票代码开始诊断。</div>
@@ -17,9 +17,20 @@
   var currentSym = '';
   var reqSeq = 0;
   var cachedMeta = {};
+  var lastFocused = null;
+
   function closeStockDrawer() {
-    document.getElementById('drawerMask').classList.remove('open');
-    document.getElementById('stockDrawer').classList.remove('open');
+    var mask = document.getElementById('drawerMask');
+    var drawer = document.getElementById('stockDrawer');
+    if (mask) mask.classList.remove('open');
+    if (drawer) {
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+    }
+    if (lastFocused && typeof lastFocused.focus === 'function') {
+      lastFocused.focus();
+      lastFocused = null;
+    }
   }
   window.closeStockDrawer = closeStockDrawer;
 
@@ -34,9 +45,10 @@
     var oco = (o.ocoStopLeg && o.ocoLockLeg) ? (o.ocoStopLeg + ' | ' + o.ocoLockLeg) : (o.ocoStopLeg || '');
     var heldHtml = '';
     if (held) {
-      heldHtml = '<div class="callout callout-info" style="margin-bottom:12px;">'
+      heldHtml = '<div class="callout callout-info" style="margin-bottom:10px;border-bottom:1px solid var(--line-subtle);">'
         + '<div class="callout-title">当前已持仓 · ' + esc(held.verdictLabel) + '</div>'
-        + '<div class="callout-body">' + held.shares + ' 股 | 成本 $' + held.entryPrice + ' | 止损 $' + held.stopPrice + ' | 浮动 ' + (held.unrealizedR >= 0 ? '+' : '') + held.unrealizedR + 'R<br>' + esc(held.reason) + '</div>'
+        + '<div class="callout-body mono">' + held.shares + ' 股 | 成本 $' + held.entryPrice + ' | 止损 $' + held.stopPrice + ' | 浮动 ' + (held.unrealizedR >= 0 ? '+' : '') + held.unrealizedR + 'R</div>'
+        + '<div class="sub-line">' + esc(held.reason) + '</div>'
         + '</div>';
     }
     var tagsHtml = (m.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') || '<span class="muted">无</span>';
@@ -54,42 +66,50 @@
         + '<span class="rladder-mark m-entry" style="left:' + pctX(entryP) + '%;"></span>'
         + '<span class="rladder-mark m-lock" style="left:' + pctX(lockP) + '%;"></span>'
         + '<span class="rladder-mark m-live" style="left:' + pctX(curP) + '%;"></span>'
-        + '</div><div class="rladder-labels"><span class="neg">止 $' + loP.toFixed(2) + '</span><span>买 $' + entryP.toFixed(2) + '</span><span style="color:var(--blue);">+2R $' + lockP.toFixed(2) + '</span><span class="pos">+3R $' + hiP.toFixed(2) + '</span></div></div>'
+        + '</div><div class="rladder-labels"><span class="neg">止 $' + loP.toFixed(2) + '</span><span>买 $' + entryP.toFixed(2) + '</span><span style="color:var(--accent);">+2R $' + lockP.toFixed(2) + '</span><span class="pos">+3R $' + hiP.toFixed(2) + '</span></div></div>'
       : '';
-    document.getElementById('drBody').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">'
-      + '  <span style="font-size:12px;font-weight:700;">日线 K 线 (E10<span style="color:#38bdf8;">●</span> E20<span style="color:#f59e0b;">●</span> S50<span style="color:#a78bfa;">●</span>)</span>'
-      + '  <span class="btn-row" style="margin:0;">'
-      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',30)">1M</button>'
-      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',65)">3M</button>'
-      + '    <button class="btn btn-alt btn-xs" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',125)">6M</button>'
-      + '    <button class="btn btn-alt btn-xs" type="button" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\')">★ 自选</button>'
+    document.getElementById('drBody').innerHTML = ''
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">'
+      + '  <span class="mono" style="font-size:11px;color:var(--text-secondary);">'
+      + '    日线 K 线 · <span style="color:var(--ma5);">E10</span> <span style="color:var(--ma10);">E20</span> <span style="color:var(--ma20);">S50</span>'
       + '  </span>'
+      + '  <div class="btn-row">'
+      + '    <div class="seg-group" role="group" aria-label="K线周期">'
+      + '      <button class="seg-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',30)">1M</button>'
+      + '      <button class="seg-btn is-on" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',65)">3M</button>'
+      + '      <button class="seg-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',125)">6M</button>'
+      + '    </div>'
+      + '    <button class="btn btn-alt btn-xs" type="button" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\')">加入自选</button>'
+      + '  </div>'
       + '</div>'
-      + '<div id="drChart" style="border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;min-height:240px;background:#0d1320;"></div>'
+      + '<div id="drChart" style="border:1px solid var(--line-default);border-radius:var(--radius-panel);overflow:hidden;margin-bottom:10px;min-height:360px;background:var(--bg-panel);"></div>'
       + heldHtml
       + ladderHtml
-      + '<div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px;">'
-      + '  <div class="stat-card"><div class="stat-label">现价 / 1D</div><div class="stat-val">$' + m.close + ' <span class="stat-delta ' + pct1dCls + '">' + pct1dStr + '</span></div><div class="stat-meta">5D ' + m.pct_5d + '% · ADR ' + (m.adr20 || '—') + '%</div></div>'
-      + '  <div class="stat-card"><div class="stat-label">乖离 / RVOL</div><div class="stat-val">' + m.dist_ema20_atr + 'x ATR</div><div class="stat-meta">RVOL ' + m.rvol + 'x · 20D RS ' + m.rs_pct_20d + '%</div></div>'
+      + '<div class="kpi-strip" style="grid-template-columns:1fr 1fr;margin-bottom:10px;">'
+      + '  <div class="kpi-cell"><div class="kpi-label">现价 / 1D</div><div class="kpi-val">$' + m.close + ' <span class="' + pct1dCls + '">' + pct1dStr + '</span></div><div class="kpi-meta">5D ' + m.pct_5d + '% · ADR ' + (m.adr20 || '--') + '%</div></div>'
+      + '  <div class="kpi-cell"><div class="kpi-label">乖离 / RVOL</div><div class="kpi-val">' + m.dist_ema20_atr + 'x ATR</div><div class="kpi-meta">RVOL ' + m.rvol + 'x · 20D RS ' + m.rs_pct_20d + '%</div></div>'
       + '</div>'
-      + '<div class="callout" style="margin-bottom:12px;"><div class="callout-title">周期结构与 65m / 财报</div>'
-      + '  <div class="callout-body"><b>周期：</b>' + esc(d.priceCycle) + '<br><b>形态：</b>' + tagsHtml + '<br><b>65m：</b><span id="dr65m">' + esc(d.intraday65m) + '</span><br><b>财报：</b><span id="drEarn">' + esc(d.nextEarnings) + '</span></div>'
+      + '<div style="padding:8px 10px;border:1px solid var(--line-subtle);border-radius:var(--radius-panel);margin-bottom:10px;font-size:12px;">'
+      + '  <div><span class="muted">周期：</span>' + esc(d.priceCycle) + '</div>'
+      + '  <div style="margin-top:4px;"><span class="muted">形态：</span>' + tagsHtml + '</div>'
+      + '  <div style="margin-top:4px;"><span class="muted">65m：</span><span id="dr65m">' + esc(d.intraday65m) + '</span></div>'
+      + '  <div style="margin-top:4px;"><span class="muted">财报：</span><span id="drEarn">' + esc(d.nextEarnings) + '</span></div>'
       + '</div>'
-      + '<div class="card" style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);">'
-      + '  <div style="font-weight:700;margin-bottom:8px;">交互式 ToS 1st-Triggers-OCO 算仓</div>'
+      + '<div style="padding:10px 12px;border:1px solid var(--line-default);border-radius:var(--radius-panel);background:var(--bg-panel);">'
+      + '  <div style="font-weight:600;font-size:12.5px;margin-bottom:8px;">ToS 1st-Triggers-OCO 算仓</div>'
       + '  <form class="form-grid" style="grid-template-columns:1fr 1fr 1fr;" onsubmit="event.preventDefault();window.recalcDrawer();">'
-      + '    <div class="field"><label>入场价 ($)</label><input id="drEntry" class="inp" type="number" step="0.01" value="' + o.entryTrigger + '"></div>'
-      + '    <div class="field"><label>硬止损 ($)</label><input id="drStop" class="inp" type="number" step="0.01" value="' + o.stopPrice + '"></div>'
-      + '    <div class="field"><label>风险 (%)</label><input id="drRisk" class="inp" type="number" step="0.05" value="' + d.riskPct + '"></div>'
-      + '    <div style="grid-column:1/-1;"><button class="btn" type="submit" style="width:100%;justify-content:center;">重算股数与 ToS 条件单 + 模拟在险冲击</button></div>'
+      + '    <div class="field"><label for="drEntry">入场价 ($)</label><input id="drEntry" class="inp mono" type="number" step="0.01" value="' + o.entryTrigger + '"></div>'
+      + '    <div class="field"><label for="drStop">硬止损 ($)</label><input id="drStop" class="inp mono" type="number" step="0.01" value="' + o.stopPrice + '"></div>'
+      + '    <div class="field"><label for="drRisk">风险 (%)</label><input id="drRisk" class="inp mono" type="number" step="0.05" value="' + d.riskPct + '"></div>'
+      + '    <div style="grid-column:1/-1;"><button class="btn" type="submit" style="width:100%;">重算股数与 ToS 条件单 + 模拟在险冲击</button></div>'
       + '  </form>'
       + '  <div id="drSimBox" class="sub-line" style="margin-top:8px;"></div>'
-      + '  <div class="tos-box" style="margin-top:10px;">'
-      + '    <div class="sub-line">建议股数：<b>' + o.shares + ' 股</b>（占仓 ' + o.positionPct + '% · 实险 ' + o.riskPct + '% · 止损宽 ' + esc(o.stopVsAdr) + ' · +2R=$' + o.lockTargetPrice + '）</div>'
+      + '  <div class="tos-box">'
+      + '    <div class="sub-line mono">建议股数: <b>' + o.shares + ' 股</b> (占仓 ' + o.positionPct + '% · 实险 ' + o.riskPct + '% · 止损宽 ' + esc(o.stopVsAdr) + ' · +2R=$' + o.lockTargetPrice + ')</div>'
       + '    <div style="margin-top:6px;"><code class="tos-code">' + esc(o.primaryClipboard) + '</code></div>'
-      + '    <div class="btn-row">'
-      + (o.primaryClipboard && !o.primaryClipboard.startsWith('#') ? '<button class="copy-btn" type="button" data-clip="' + esc(o.primaryClipboard) + '">📋 复制主单</button>' : '')
-      + (oco ? '<button class="copy-btn" type="button" data-clip="' + esc(oco) + '">📋 复制OCO止损/锁利腿</button>' : '')
+      + '    <div class="btn-row" style="margin-top:6px;">'
+      + (o.primaryClipboard && !o.primaryClipboard.startsWith('#') ? '<button class="copy-btn" type="button" data-clip="' + esc(o.primaryClipboard) + '">复制主单</button>' : '')
+      + (oco ? '<button class="copy-btn" type="button" data-clip="' + esc(oco) + '">复制 OCO 止损/锁利腿</button>' : '')
       + '    </div>'
       + '    <div class="sub-line" style="margin-top:6px;">' + esc(o.freeRollNote) + '</div>'
       + '  </div>'
@@ -100,11 +120,14 @@
     currentSym = sym;
     var seq = ++reqSeq;
     var isFast = params && params.fast === '1';
+    if (!lastFocused) lastFocused = document.activeElement;
     document.getElementById('drawerMask').classList.add('open');
-    document.getElementById('stockDrawer').classList.add('open');
+    var dr = document.getElementById('stockDrawer');
+    dr.classList.add('open');
+    dr.setAttribute('aria-hidden', 'false');
     if (!isFast) {
-      document.getElementById('drTitle').textContent = sym + ' · 加载中...';
-      document.getElementById('drBody').innerHTML = '<div class="empty-box">正在拉取 ' + esc(sym) + ' 日线、65m 结构与财报倒计时...</div>';
+      document.getElementById('drTitle').textContent = sym + ' · 加载中';
+      document.getElementById('drBody').innerHTML = '<div class="empty-box" aria-busy="true">正在拉取 ' + esc(sym) + ' 日线、65m 结构与财报倒计时...</div>';
     }
     var qs = new URLSearchParams(Object.assign({symbol: sym}, params || {}));
     fetch('/api/deep-dive?' + qs.toString())
@@ -112,7 +135,7 @@
       .then(function(res){
         if (seq !== reqSeq) return;
         if (!res.ok) {
-          document.getElementById('drBody').innerHTML = '<div class="avoid-card">诊断失败：' + esc(res.j.error || '未知错误') + '</div>';
+          document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>诊断失败：' + esc(res.j.error || '未知错误') + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
           return;
         }
         var d = res.j;
@@ -128,59 +151,79 @@
       })
       .catch(function(err){
         if (seq !== reqSeq) return;
-        document.getElementById('drBody').innerHTML = '<div class="avoid-card">网络异常：' + esc(err) + '</div>';
+        document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>网络异常：' + esc(err) + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
       });
   }
 
   window.loadDrawerChart = function(sym, bars) {
     var el = document.getElementById('drChart');
     if (!el || !window.USStockCharts) return;
+    USStockCharts.renderLoadingSkeleton(el, 360);
     fetch('/api/chart/' + encodeURIComponent(sym) + '?bars=' + (bars || 90))
-      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(payload){
-        if (payload && document.getElementById('drChart')) {
-          USStockCharts.renderCandleChart(document.getElementById('drChart'), payload, { height: 250 });
+        var target = document.getElementById('drChart');
+        if (payload && target) {
+          USStockCharts.renderCandleChart(target, payload, { height: 360 });
         }
-      }).catch(function(){});
+      })
+      .catch(function(){
+        var target = document.getElementById('drChart');
+        if (target) {
+          USStockCharts.renderChartError(target, 'K 线数据加载失败', function(){ window.loadDrawerChart(sym, bars); });
+        }
+      });
   };
+
   window.toggleDrawerStar = function(sym) {
     var fd = new FormData();
     fd.append('symbol', sym);
     fetch('/api/watchlist/toggle', { method: 'POST', body: fd })
       .then(function(r){ return r.json(); })
-      .then(function(d){ if (window.usstockToast) usstockToast(d.pinned ? ('★ 已加入自选 ' + sym) : ('已取消自选 ' + sym)); })
-      .catch(function(){});
+      .then(function(d){ if (window.usstockToast) usstockToast(d.pinned ? ('已加入自选 ' + sym) : ('已取消自选 ' + sym)); })
+      .catch(function(){ if (window.usstockToast) usstockToast('自选状态更新失败', true); });
   };
+
   function runHeatSim(sym, entry, stop, risk) {
     var box = document.getElementById('drSimBox');
     if (!box || !entry || !stop || Number(entry) <= Number(stop)) return;
     fetch('/api/positions/simulate?symbol=' + encodeURIComponent(sym) + '&entry=' + entry + '&stop=' + stop + '&risk=' + (risk || 0.85))
-      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(sim){
         if (!sim || !document.getElementById('drSimBox')) return;
         var cls = sim.allowed ? 'pos' : 'neg';
         var thTxt = (sim.themeChecks || []).map(function(tc){
-          return tc.theme + ': ' + tc.beforePct + '%→' + tc.afterPct + '%' + (tc.breached ? '⛔' : '');
+          return tc.theme + ': ' + tc.beforePct + '% -> ' + tc.afterPct + '%' + (tc.breached ? ' [超限]' : '');
         }).join(' · ');
-        box.innerHTML = '<span class="' + cls + '"><b>开仓前冲击模拟:</b> Open Heat ' + sim.currentHeatPct + '% → <b>' + sim.projectedHeatPct + '%</b> / ' + sim.maxHeatPct + '%'
-          + (sim.allowed ? ' ✅ 阀门允许' : ' ⛔ 超出风控上限') + '</span>' + (thTxt ? ('<br>' + esc(thTxt)) : '');
-      }).catch(function(){});
+        box.innerHTML = '<span class="' + cls + ' mono">开仓前冲击模拟: Open Heat ' + sim.currentHeatPct + '% -> ' + sim.projectedHeatPct + '% / ' + sim.maxHeatPct + '%'
+          + (sim.allowed ? ' (阀门允许)' : ' (超出风控上限)') + '</span>' + (thTxt ? ('<br>' + esc(thTxt)) : '');
+      })
+      .catch(function(){
+        if (document.getElementById('drSimBox')) {
+          document.getElementById('drSimBox').innerHTML = '<span class="warn">在险模拟请求失败</span>';
+        }
+      });
   }
 
   window.openStockDrawer = function(sym) {
     currentSym = sym;
     var seq = ++reqSeq;
+    if (!lastFocused) lastFocused = document.activeElement;
     document.getElementById('drawerMask').classList.add('open');
-    document.getElementById('stockDrawer').classList.add('open');
-    document.getElementById('drTitle').textContent = sym + ' · 加载中...';
-    document.getElementById('drBody').innerHTML = '<div class="empty-box">正在极速加载 ' + esc(sym) + ' 日线与 K 线...</div>';
+    var dr = document.getElementById('stockDrawer');
+    dr.classList.add('open');
+    dr.setAttribute('aria-hidden', 'false');
+    var closeBtn = document.getElementById('drCloseBtn');
+    if (closeBtn) closeBtn.focus();
+    document.getElementById('drTitle').textContent = sym + ' · 加载中';
+    document.getElementById('drBody').innerHTML = '<div class="empty-box" aria-busy="true">正在加载 ' + esc(sym) + ' 日线与 K 线...</div>';
     var chartP = fetch('/api/chart/' + encodeURIComponent(sym) + '?bars=90').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
     fetch('/api/deep-dive?symbol=' + encodeURIComponent(sym) + '&fast=1')
       .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
       .then(function(res){
         if (seq !== reqSeq) return;
         if (!res.ok) {
-          document.getElementById('drBody').innerHTML = '<div class="avoid-card">诊断失败：' + esc(res.j.error || '未知错误') + '</div>';
+          document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>诊断失败：' + esc(res.j.error || '未知错误') + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
           return;
         }
         var d = res.j;
@@ -196,32 +239,35 @@
         chartP.then(function(cp){
           if (seq !== reqSeq) return;
           var el = document.getElementById('drChart');
-          if (cp && el && window.USStockCharts) USStockCharts.renderCandleChart(el, cp, { height: 250 });
+          if (!el || !window.USStockCharts) return;
+          if (cp) USStockCharts.renderCandleChart(el, cp, { height: 360 });
+          else USStockCharts.renderChartError(el, 'K 线数据加载失败', function(){ window.loadDrawerChart(d.symbol, 90); });
         });
         if (!cachedMeta[sym]) {
           fetch('/api/deep-dive?symbol=' + encodeURIComponent(sym))
-            .then(function(r){ return r.ok ? r.json() : null; })
-            .then(function(full){
-              if (seq !== reqSeq || !full) return;
-              cachedMeta[sym] = {intraday65m: full.intraday65m, nextEarnings: full.nextEarnings};
-              var e65 = document.getElementById('dr65m'), ee = document.getElementById('drEarn');
-              if (e65) e65.textContent = full.intraday65m || '—';
-              if (ee) ee.textContent = full.nextEarnings || '—';
+            .then(function(r2){ return r2.ok ? r2.json() : null; })
+            .then(function(d2){
+              if (!d2) return;
+              cachedMeta[sym] = {intraday65m: d2.intraday65m, nextEarnings: d2.nextEarnings};
+              if (seq !== reqSeq) return;
+              var e65 = document.getElementById('dr65m'), eEr = document.getElementById('drEarn');
+              if (e65) e65.textContent = d2.intraday65m || '--';
+              if (eEr) eEr.textContent = d2.nextEarnings || '--';
             }).catch(function(){});
         }
       })
       .catch(function(err){
         if (seq !== reqSeq) return;
-        document.getElementById('drBody').innerHTML = '<div class="avoid-card">网络异常：' + esc(err) + '</div>';
+        document.getElementById('drBody').innerHTML = '<div class="err-inline"><span>网络异常：' + esc(err) + '</span><button class="btn btn-alt btn-xs" type="button" onclick="openStockDrawer(\'' + esc(sym) + '\')">重试</button></div>';
       });
   };
+
   window.recalcDrawer = function() {
     if (!currentSym) return;
     fetchDeepDive(currentSym, {
       entry: document.getElementById('drEntry').value,
       stop: document.getElementById('drStop').value,
-      risk: document.getElementById('drRisk').value,
-      fast: '1'
+      risk: document.getElementById('drRisk').value
     });
   };
 })();

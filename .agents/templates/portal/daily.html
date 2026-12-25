@@ -1,22 +1,23 @@
 {% extends "portal/base.html" %}
 {% block content %}
 {% if not doc %}
-<section class="card">
-  <h2>暂无日复盘数据</h2>
+<section class="panel">
+  <div class="panel-head"><h2>暂无日复盘数据</h2></div>
   <p class="empty-box">暂无日复盘归档记录，请先完成一次盘后复盘归档。</p>
 </section>
 {% else %}
 {% set r = doc.regime %}
-{% set r_cls = 'regime-green' if r.status == 'GREEN' else ('regime-red' if r.status == 'RED' else 'regime-yellow') %}
+{% set r_cls = 'tag-up' if r.status == 'GREEN' else ('tag-down' if r.status == 'RED' else 'tag-warn') %}
 <header class="page-head">
   <div>
     <h1>美股护城河高弹性波段 · ToS 日复盘工作台 · {{ doc.date }}</h1>
     <div class="subtitle">{{ doc.subtitle }}</div>
   </div>
   <div class="hdr-right">
-    <span class="regime-pill {{ r_cls }}">{{ r.label }}</span>
+    <span class="tag {{ r_cls }}">{{ r.label }}</span>
     <a class="btn btn-alt" href="/api/tos-watchlist?date={{ doc.date }}">下载 ToS Watchlist</a>
-    <select class="sel" onchange="if(this.value)location.href='/daily?date='+encodeURIComponent(this.value)">
+    <label class="sr-only" for="dailyDateSel">选择复盘日期</label>
+    <select id="dailyDateSel" class="sel" onchange="if(this.value)location.href='/daily?date='+encodeURIComponent(this.value)">
       {% for d in all_dates %}
       <option value="{{ d }}" {% if d == doc.date %}selected{% endif %}>{{ d }}</option>
       {% endfor %}
@@ -31,7 +32,7 @@
   <a class="anchor-pill" href="#sec-mainlines">1. 活跃主线 ({{ doc.mainlines|length }})</a>
   <a class="anchor-pill" href="#sec-focus">2. Focus List ({{ doc.focusList|length }})</a>
   <a class="anchor-pill" href="#sec-avoid">3. 避坑预警 ({{ doc.avoidWarnings|length }})</a>
-  <a class="anchor-pill" href="#sec-details">4-6. 市场细节 (折叠)</a>
+  <a class="anchor-pill" href="#sec-details">4-6. 市场细节</a>
   <a class="anchor-pill" href="#sec-plan">7. 次日计划</a>
 </nav>
 
@@ -40,14 +41,15 @@
 {% set heat = ps.openHeatPct|float %}
 {% set max_heat = ps.maxOpenHeatPct|float %}
 {% set pct_bar = ([100.0, (heat / max_heat * 100.0) if max_heat > 0 else 0.0]|min) %}
-{% set bar_cls = 'bar-red' if heat >= max_heat else ('bar-amber' if heat >= max_heat * 0.7 else 'bar-green') %}
-<section id="sec-portfolio" class="card port-sec scroll-target">
-  <h2>0. 账户在险阀门 &amp; 手上持仓去留裁决（Free-Roll Tracker）
-    <span class="hint">净值 {{ ps.accountEquity|money }} · 总仓位 {{ "%.1f"|format(ps.totalExposurePct) }}% (🟢无风险 {{ ps.riskFreeCount }} / 🔴有风险 {{ ps.atRiskCount }}) · <a href="/positions" style="color:var(--blue);text-decoration:none;">编辑持仓 →</a></span>
-  </h2>
-  <div class="heat-bar-box">
+{% set bar_cls = 'bar-limit' if heat >= max_heat else ('bar-warn' if heat >= max_heat * 0.7 else 'bar-ok') %}
+<section id="sec-portfolio" class="panel panel-priority scroll-target">
+  <div class="panel-head">
+    <h2>0. 账户在险阀门与持仓去留裁决（Free-Roll Tracker）</h2>
+    <span class="hint">净值 {{ ps.accountEquity|money }} · 总仓位 {{ "%.1f"|format(ps.totalExposurePct) }}% (无风险 {{ ps.riskFreeCount }} / 有风险 {{ ps.atRiskCount }}) · <a href="/positions" style="color:var(--accent);text-decoration:none;">编辑持仓</a></span>
+  </div>
+  <div class="heat-strip">
     <div class="heat-meta">
-      <span>未推保本总在险敞口 (Open Heat): <b>{{ "%.2f"|format(heat) }}%</b> / {{ "%.1f"|format(max_heat) }}% 上限</span>
+      <span>未推保本总在险敞口 (Open Heat): <b class="mono">{{ "%.2f"|format(heat) }}%</b> / <span class="mono">{{ "%.1f"|format(max_heat) }}%</span> 上限</span>
       <span class="{{ 'pos' if ps.canOpenNew else 'warn' }}">{{ ps.gateNote }}</span>
     </div>
     <div class="heat-track"><div class="heat-fill {{ bar_cls }}" style="width:{{ '%.1f'|format(pct_bar) }}%"></div></div>
@@ -55,23 +57,23 @@
   {% if doc.positionActions %}
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>持仓代码</th><th>风险状态</th><th>成本 / 止损</th><th>现价 / 在险</th><th>浮动 R</th><th>今日去留裁决</th><th>thinkorswim 指令</th></tr></thead>
+      <thead><tr><th>持仓代码</th><th>风险状态</th><th class="num">成本 / 止损</th><th class="num">现价 / 在险</th><th class="num">浮动 R</th><th>今日去留裁决</th><th>thinkorswim 指令</th></tr></thead>
       <tbody>
         {% for p in doc.positionActions %}
         <tr>
-          <td><span class="ticker" data-sym="{{ p.symbol|clean_sym }}">{{ p.symbol }}</span><div class="sub-line">{{ p.themes|join(' / ') }}</div></td>
+          <td><button type="button" class="ticker" data-sym="{{ p.symbol|clean_sym }}">{{ p.symbol }}</button><div class="sub-line">{{ p.themes|join(' / ') }}</div></td>
           <td>
-            {% if p.riskState == 'RISK_FREE' %}<span class="badge badge-green">🟢 无风险底仓</span>{% else %}<span class="badge badge-red">🔴 有风险仓位</span>{% endif %}
-            <div class="sub-line">{{ p.shares }} 股 · 占 {{ "%.1f"|format(p.weightPct or 0) }}%</div>
+            {% if p.riskState == 'RISK_FREE' %}<span class="tag tag-up">无风险底仓</span>{% else %}<span class="tag tag-down">有风险仓位</span>{% endif %}
+            <div class="sub-line mono">{{ p.shares }} 股 · 占 {{ "%.1f"|format(p.weightPct or 0) }}%</div>
           </td>
-          <td>成本 <b>${{ "%.2f"|format(p.entryPrice) }}</b><div class="sub-line">止损 <span class="neg">${{ "%.2f"|format(p.stopPrice) }}</span></div></td>
-          <td><b>${{ "%.2f"|format(p.close) }}</b> {{ p.pct1d|pct }}<div class="sub-line">在险 {{ "%.2f"|format(p.openRiskPct) }}%</div></td>
-          <td><b>{{ p.unrealizedR|rval }}</b><div class="sub-line">{{ p.unrealizedPct|pct }}</div></td>
+          <td class="num">${{ "%.2f"|format(p.entryPrice) }}<div class="sub-line neg">止损 ${{ "%.2f"|format(p.stopPrice) }}</div></td>
+          <td class="num">${{ "%.2f"|format(p.close) }} {{ p.pct1d|pct }}<div class="sub-line">在险 {{ "%.2f"|format(p.openRiskPct) }}%</div></td>
+          <td class="num">{{ p.unrealizedR|rval }}<div class="sub-line">{{ p.unrealizedPct|pct }}</div></td>
           <td class="wrap"><b>{{ p.verdictLabel }}</b><div class="sub-line">{{ p.reason }}</div></td>
           <td class="wrap">
             <code class="tos-code">{{ p.tosOrder }}</code>
             {% if p.tosOrder and not p.tosOrder.startswith('#') %}
-            <div class="btn-row"><button class="copy-btn" data-clip="{{ p.tosOrder }}" type="button">📋 复制改单/平仓</button></div>
+            <div class="btn-row" style="margin-top:4px;"><button class="copy-btn" data-clip="{{ p.tosOrder }}" type="button">复制改单/平仓</button></div>
             {% endif %}
           </td>
         </tr>
@@ -80,34 +82,34 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-box">当前空仓（无持仓记录，可在 <a href="/positions" style="color:var(--blue);">持仓管理页</a> 手动添加或导入 thinkorswim CSV）。</div>
+  <div class="empty-box">当前空仓（无持仓记录，可在 <a href="/positions" style="color:var(--accent);">持仓管理页</a> 手动添加或导入 thinkorswim CSV）。</div>
   {% endif %}
 </section>
 {% endif %}
 
-<div id="sec-regime" class="stats-grid scroll-target">
+<div id="sec-regime" class="kpi-strip scroll-target">
   {% for b in doc.benchmarks %}
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">{{ b.symbol }}</span><span class="stat-sub">{{ b.trend }}</span></div>
-    <div class="stat-val">{{ "%.2f"|format(b.close) }} <span class="stat-delta">{{ b.pct1d|pct }}</span></div>
-    <div class="stat-meta">5D {{ b.pct5d|pct }} · 距20E {{ b.vs20emaPct|pct }} · 距50S {{ b.vs50smaPct|pct }} · 派发日 <b>{{ b.distDays }}</b></div>
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">{{ b.symbol }}</span><span class="kpi-sub">{{ b.trend }}</span></div>
+    <div class="kpi-val">{{ "%.2f"|format(b.close) }} <span style="font-size:12px;">{{ b.pct1d|pct }}</span></div>
+    <div class="kpi-meta">5D {{ b.pct5d|pct }} · 20E {{ b.vs20emaPct|pct }} · 50S {{ b.vs50smaPct|pct }} · 派发日 {{ b.distDays }}</div>
   </div>
   {% endfor %}
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">宏观风险 (VIX / US10Y)</span><span class="stat-sub">5D 变动</span></div>
-    <div class="stat-val">
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">宏观风险 (VIX / US10Y)</span><span class="kpi-sub">5D 变动</span></div>
+    <div class="kpi-val">
       <span class="{{ 'neg' if r.vix >= 22 else ('pos' if r.vix < 18 else 'warn') }}">{{ "%.2f"|format(r.vix) }}</span>
       <span class="muted"> / </span>{{ "%.2f"|format(r.tnx) }}%
     </div>
-    <div class="stat-meta">VIX 5D {{ r.vixChg5dPct|pct }} · TNX 5D {{ r.tnxChg5dPct|pct }}</div>
+    <div class="kpi-meta">VIX 5D {{ r.vixChg5dPct|pct }} · TNX 5D {{ r.tnxChg5dPct|pct }}</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">核心池内部宽度</span><span class="stat-sub">Stockbee 风格</span></div>
-    <div class="stat-val">
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">核心池内部宽度</span><span class="kpi-sub">Stockbee 风格</span></div>
+    <div class="kpi-val">
       <span class="{{ 'pos' if r.breadthAbove20Pct >= 55 else ('neg' if r.breadthAbove20Pct < 35 else 'warn') }}">{{ "%.1f"|format(r.breadthAbove20Pct) }}%</span>
-      <span class="stat-sub">&gt;20E</span> · {{ "%.1f"|format(r.breadthAbove50Pct) }}% <span class="stat-sub">&gt;50S</span>
+      <span class="kpi-sub">&gt;20E</span> · {{ "%.1f"|format(r.breadthAbove50Pct) }}% <span class="kpi-sub">&gt;50S</span>
     </div>
-    <div class="stat-meta">今日±3%: <span class="pos">+{{ r.up3Count }}</span> / <span class="neg">-{{ r.dn3Count }}</span> · 5D/10D比: <span class="{{ 'pos' if r.ratio5d3Pct >= 1.1 else ('neg' if r.ratio5d3Pct < 0.8 else 'warn') }}">{{ r.ratio5d3Pct }}</span> / {{ r.ratio10d3Pct }}</div>
+    <div class="kpi-meta">±3%: <span class="pos">+{{ r.up3Count }}</span> / <span class="neg">-{{ r.dn3Count }}</span> · 5D/10D比: <span class="{{ 'pos' if r.ratio5d3Pct >= 1.1 else ('neg' if r.ratio5d3Pct < 0.8 else 'warn') }}">{{ r.ratio5d3Pct }}</span> / {{ r.ratio10d3Pct }}</div>
   </div>
 </div>
 
@@ -122,23 +124,26 @@
 </div>
 {% endif %}
 
-<section id="sec-mainlines" class="card scroll-target">
-  <h2>1. 活跃题材 / 主线生命周期（T1/T2 跨日追踪）<span class="hint">点击任意股票代码可全页联动高亮（Esc 取消）</span></h2>
+<section id="sec-mainlines" class="panel scroll-target">
+  <div class="panel-head">
+    <h2>1. 活跃题材 / 主线生命周期（T1/T2 跨日追踪）</h2>
+    <span class="hint">单击代码全页联动高亮，Esc 取消</span>
+  </div>
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>线级 / 题材</th><th>阶段 / 跨日</th><th>今日上涨比</th><th>5D / 20D</th><th>题材龙头</th><th>催化消息</th><th>参与裁量</th><th>关键验证 &amp; 证伪</th></tr></thead>
+      <thead><tr><th>线级 / 题材</th><th>阶段 / 跨日</th><th class="num">今日上涨比</th><th class="num">5D / 20D</th><th>题材龙头</th><th>催化消息</th><th>参与裁量</th><th>关键验证与证伪</th></tr></thead>
       <tbody>
         {% for m in doc.mainlines %}
-        {% set t_cls = 'badge-blue' if m.tier == 'T1' else ('badge-purple' if m.tier == 'T2' else ('badge-amber' if m.tier == '脉冲' else 'badge-gray')) %}
-        {% set p_cls = 'badge-green' if m.participation == '跟踪' else ('badge-amber' if m.participation == '观察' else ('badge-orange' if m.participation == '降权' else 'badge-red')) %}
+        {% set t_cls = 'tag-accent' if m.tier == 'T1' else ('tag-warn' if m.tier == '脉冲' else 'tag-neutral') %}
+        {% set p_cls = 'tag-up' if m.participation == '跟踪' else ('tag-warn' if m.participation in ('观察', '降权') else 'tag-down') %}
         <tr>
-          <td><span class="badge {{ t_cls }}">{{ m.tier }}</span> <b>{{ m.theme }}</b><div class="sub-line">{{ m.resonanceStatus }}</div></td>
-          <td><b>{{ m.stage }}</b><div class="sub-line">{{ m.prevStatus }} → {{ m.currStatus }}</div></td>
-          <td>{{ m.upTodayRatio }}<div class="sub-line">&gt;20E: {{ "%.0f"|format(m.above20Pct) }}%</div></td>
-          <td>5D {{ m.avg5dPct|pct }}<div class="sub-line">20D {{ m.avg20dPct|pct }}</div></td>
-          <td>{% for sym in m.leaders %}<span class="ticker" data-sym="{{ sym|clean_sym }}">{{ sym }}</span>{% endfor %}</td>
+          <td><span class="tag {{ t_cls }}">{{ m.tier }}</span> <b>{{ m.theme }}</b><div class="sub-line">{{ m.resonanceStatus }}</div></td>
+          <td><b>{{ m.stage }}</b><div class="sub-line">{{ m.prevStatus }} -> {{ m.currStatus }}</div></td>
+          <td class="num">{{ m.upTodayRatio }}<div class="sub-line">&gt;20E: {{ "%.0f"|format(m.above20Pct) }}%</div></td>
+          <td class="num">5D {{ m.avg5dPct|pct }}<div class="sub-line">20D {{ m.avg20dPct|pct }}</div></td>
+          <td>{% for sym in m.leaders %}<button type="button" class="ticker" data-sym="{{ sym|clean_sym }}">{{ sym }}</button>{% endfor %}</td>
           <td class="wrap">{{ m.catalyst }}</td>
-          <td><span class="badge {{ p_cls }}">{{ m.participation }}</span></td>
+          <td><span class="tag {{ p_cls }}">{{ m.participation }}</span></td>
           <td class="wrap"><b>验证:</b> {{ m.keyValidation }}<br><b>证伪:</b> {{ m.falsification }}</td>
         </tr>
         {% else %}
@@ -149,38 +154,41 @@
   </div>
 </section>
 
-<section id="sec-focus" class="card scroll-target">
-  <h2>2. 护城河高弹性聚焦池（Focus List · ADR≥2.2% · 含 ToS 条件单）<span class="hint">仓位上限：{{ r.maxExposure }}</span></h2>
+<section id="sec-focus" class="panel scroll-target">
+  <div class="panel-head">
+    <h2>2. 护城河高弹性聚焦池（Focus List · ADR &ge; 2.2% · 含 ToS 条件单）</h2>
+    <span class="hint">仓位上限: {{ r.maxExposure }}</span>
+  </div>
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>代码 / 壁垒 / 题材</th><th>现价 / 涨跌</th><th>ADR / RVOL</th><th>乖离 / AVWAP</th><th>形态信号</th><th>参与裁量</th><th>入场计划 · 硬止损 · ToS 订单</th><th>催化与风险</th></tr></thead>
+      <thead><tr><th>代码 / 壁垒 / 题材</th><th class="num">现价 / 涨跌</th><th class="num">ADR / RVOL</th><th class="num">乖离 / AVWAP</th><th>形态信号</th><th>参与裁量</th><th>入场计划 · 硬止损 · ToS 订单</th><th>催化与风险</th></tr></thead>
       <tbody>
         {% for s in doc.focusList %}
-        {% set p_cls = 'badge-green' if s.participation == '跟踪' else ('badge-amber' if s.participation == '观察' else ('badge-orange' if s.participation == '降权' else 'badge-red')) %}
+        {% set p_cls = 'tag-up' if s.participation == '跟踪' else ('tag-warn' if s.participation in ('观察', '降权') else 'tag-down') %}
         <tr>
           <td>
-            <span class="ticker" data-sym="{{ s.symbol|clean_sym }}">{{ s.symbol }}</span>
-            {% if s.moatTier == 'CORE_MOAT' %}<span class="badge badge-blue">🏰 核心壁垒</span>
-            {% elif s.moatTier == 'EMERGING_MOAT' %}<span class="badge badge-purple">🚀 成长新贵</span>{% endif %}
+            <button type="button" class="ticker" data-sym="{{ s.symbol|clean_sym }}">{{ s.symbol }}</button>
+            {% if s.moatTier == 'CORE_MOAT' %}<span class="tag tag-accent">核心壁垒</span>
+            {% elif s.moatTier == 'EMERGING_MOAT' %}<span class="tag tag-neutral">成长新贵</span>{% endif %}
             <div class="sub-line">{{ s.themes|join(' / ') }}</div>
             <div class="sub-line">{{ s.themeResonance }}</div>
           </td>
-          <td><b>${{ "%.2f"|format(s.close) }}</b><div class="sub-line">1D {{ s.pct1d|pct }} · 5D {{ s.pct5d|pct }}</div></td>
-          <td>ADR <b>{{ "%.2f"|format(s.adr20Pct) }}%</b><div class="sub-line">RVOL {{ "%.2f"|format(s.rvol) }}x</div></td>
-          <td><span class="{{ 'warn' if s.dist20emaAtr > 2.0 else 'pos' }}">{{ "%+.1f"|format(s.dist20emaAtr) }}x ATR</span><div class="sub-line">AVWAP {{ s.eventAvwapDiffPct|pct }}</div></td>
-          <td>{% for tag in s.setups %}<span class="tag">{{ tag }}</span>{% else %}—{% endfor %}</td>
-          <td><span class="badge {{ p_cls }}">{{ s.participation }}</span></td>
+          <td class="num">${{ "%.2f"|format(s.close) }}<div class="sub-line">1D {{ s.pct1d|pct }} · 5D {{ s.pct5d|pct }}</div></td>
+          <td class="num">ADR {{ "%.2f"|format(s.adr20Pct) }}%<div class="sub-line">RVOL {{ "%.2f"|format(s.rvol) }}x</div></td>
+          <td class="num"><span class="{{ 'warn' if s.dist20emaAtr > 2.0 else 'pos' }}">{{ "%+.1f"|format(s.dist20emaAtr) }}x ATR</span><div class="sub-line">AVWAP {{ s.eventAvwapDiffPct|pct }}</div></td>
+          <td>{% for tag in s.setups %}<span class="tag">{{ tag }}</span>{% else %}<span class="muted">--</span>{% endfor %}</td>
+          <td><span class="tag {{ p_cls }}">{{ s.participation }}</span></td>
           <td class="wrap">
             <b>计划:</b> {{ s.entryPlan }}<br>
-            <b>硬止损:</b> <span class="neg">${{ "%.2f"|format(s.stopPrice) }}</span> ({{ s.stopVsAdr }})
+            <b>硬止损:</b> <span class="neg mono">${{ "%.2f"|format(s.stopPrice) }}</span> <span class="sub-line" style="display:inline;">({{ s.stopVsAdr }})</span>
             {% if s.tosOrder and s.tosOrder.primaryClipboard %}
               {% if not s.tosOrder.primaryClipboard.startswith('#') %}
               {% set oco_txt = (s.tosOrder.ocoStopLeg ~ ' | ' ~ s.tosOrder.ocoLockLeg) if (s.tosOrder.ocoStopLeg and s.tosOrder.ocoLockLeg) else (s.tosOrder.ocoStopLeg or '') %}
               <div class="tos-box">
                 <code class="tos-code">{{ s.tosOrder.primaryClipboard }}</code>
-                <div class="btn-row">
-                  <button class="copy-btn" data-clip="{{ s.tosOrder.primaryClipboard }}" type="button">📋 复制主单</button>
-                  {% if oco_txt %}<button class="copy-btn" data-clip="{{ oco_txt }}" type="button">📋 复制OCO止损/锁利腿</button>{% endif %}
+                <div class="btn-row" style="margin-top:4px;">
+                  <button class="copy-btn" data-clip="{{ s.tosOrder.primaryClipboard }}" type="button">复制主单</button>
+                  {% if oco_txt %}<button class="copy-btn" data-clip="{{ oco_txt }}" type="button">复制 OCO 止损/锁利腿</button>{% endif %}
                 </div>
                 {% if s.tosOrder.freeRollNote %}<div class="sub-line">{{ s.tosOrder.freeRollNote }}</div>{% endif %}
               </div>
@@ -189,7 +197,7 @@
               {% endif %}
             {% endif %}
           </td>
-          <td class="wrap">{{ s.catalyst }}{% if s.riskWarning %}<div class="warn-line">⚠️ {{ s.riskWarning }}</div>{% endif %}</td>
+          <td class="wrap">{{ s.catalyst }}{% if s.riskWarning %}<div class="warn-line">[预警] {{ s.riskWarning }}</div>{% endif %}</td>
         </tr>
         {% else %}
         <tr><td colspan="8" class="muted">今日无符合高赔率标准的聚焦标的，建议管住手休息</td></tr>
@@ -199,13 +207,16 @@
   </div>
 </section>
 
-<section id="sec-avoid" class="card scroll-target">
-  <h2>3. ⚠️ 避坑与排雷预警（Avoid Warnings）<span class="hint">共 {{ doc.avoidWarnings|length }} 条</span></h2>
+<section id="sec-avoid" class="panel scroll-target">
+  <div class="panel-head">
+    <h2>3. 避坑与排雷预警（Avoid Warnings）</h2>
+    <span class="hint">共 {{ doc.avoidWarnings|length }} 条</span>
+  </div>
   {% if doc.avoidWarnings %}
-  <div class="grid-2">
+  <div>
     {% for a in doc.avoidWarnings %}
-    <div class="avoid-card" style="margin-bottom:0;">
-      <div><span class="ticker" data-sym="{{ a.symbol|clean_sym }}">{{ a.symbol }}</span> <span class="badge badge-red">{{ a.reason }}</span></div>
+    <div class="avoid-row">
+      <div><button type="button" class="ticker" data-sym="{{ a.symbol|clean_sym }}">{{ a.symbol }}</button> <span class="tag tag-warn">{{ a.reason }}</span></div>
       <div class="avoid-body">{{ a.detail }}</div>
     </div>
     {% endfor %}
@@ -218,20 +229,20 @@
 <div id="sec-details" class="scroll-target">
   <details class="fold-card">
     <summary>
-      <span class="fold-left"><span class="fold-arrow">▶</span> 4. 退潮 / 分歧老主线追踪</span>
+      <span class="fold-left"><span class="fold-arrow">&#9654;</span> 4. 退潮 / 分歧老主线追踪</span>
       <span class="hint">{{ doc.fadingThemes|length }} 条 · 点击展开</span>
     </summary>
     <div class="fold-body">
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>题材</th><th>子阶段</th><th>&gt;20E</th><th>5D / 20D</th><th>退潮主因</th><th>资金去向</th><th>风控提示</th></tr></thead>
+          <thead><tr><th>题材</th><th>子阶段</th><th class="num">&gt;20E</th><th class="num">5D / 20D</th><th>退潮主因</th><th>资金去向</th><th>风控提示</th></tr></thead>
           <tbody>
             {% for f in doc.fadingThemes %}
             <tr>
               <td><b>{{ f.theme }}</b></td>
-              <td><span class="badge badge-red">{{ f.subStage }}</span></td>
-              <td>{{ "%.0f"|format(f.above20Pct) }}%</td>
-              <td>5D {{ f.avg5dPct|pct }} / 20D {{ f.avg20dPct|pct }}</td>
+              <td><span class="tag tag-down">{{ f.subStage }}</span></td>
+              <td class="num">{{ "%.0f"|format(f.above20Pct) }}%</td>
+              <td class="num">5D {{ f.avg5dPct|pct }} / 20D {{ f.avg20dPct|pct }}</td>
               <td>{{ f.reason }}</td>
               <td>{{ f.capitalFlowTo }}</td>
               <td class="wrap">{{ f.riskHint }}</td>
@@ -247,22 +258,22 @@
 
   <details class="fold-card">
     <summary>
-      <span class="fold-left"><span class="fold-arrow">▶</span> 5. 今日高 RVOL 异动追踪</span>
+      <span class="fold-left"><span class="fold-arrow">&#9654;</span> 5. 今日高 RVOL 异动追踪</span>
       <span class="hint">{{ doc.highRvolWatch|length }} 条 · 点击展开</span>
     </summary>
     <div class="fold-body">
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>代码</th><th>题材</th><th>现价</th><th>1日</th><th>跳空</th><th>RVOL</th><th>异动解读</th></tr></thead>
+          <thead><tr><th>代码</th><th>题材</th><th class="num">现价</th><th class="num">1日</th><th class="num">跳空</th><th class="num">RVOL</th><th>异动解读</th></tr></thead>
           <tbody>
             {% for x in doc.highRvolWatch %}
             <tr>
-              <td><span class="ticker" data-sym="{{ x.symbol|clean_sym }}">{{ x.symbol }}</span></td>
+              <td><button type="button" class="ticker" data-sym="{{ x.symbol|clean_sym }}">{{ x.symbol }}</button></td>
               <td>{{ x.theme }}</td>
-              <td>${{ "%.2f"|format(x.close) }}</td>
-              <td>{{ x.pct1d|pct }}</td>
-              <td>{{ x.gapPct|pct }}</td>
-              <td><b>{{ "%.2f"|format(x.rvol) }}x</b></td>
+              <td class="num">${{ "%.2f"|format(x.close) }}</td>
+              <td class="num">{{ x.pct1d|pct }}</td>
+              <td class="num">{{ x.gapPct|pct }}</td>
+              <td class="num">{{ "%.2f"|format(x.rvol) }}x</td>
               <td class="wrap">{{ x.note }}</td>
             </tr>
             {% else %}
@@ -276,21 +287,21 @@
 
   <details class="fold-card">
     <summary>
-      <span class="fold-left"><span class="fold-arrow">▶</span> 6. 核心行业 ETF 动量前排</span>
+      <span class="fold-left"><span class="fold-arrow">&#9654;</span> 6. 核心行业 ETF 动量前排</span>
       <span class="hint">{{ doc.sectorEtfs|length }} 只 · 点击展开</span>
     </summary>
     <div class="fold-body">
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>ETF</th><th>1日</th><th>5日</th><th>20日</th><th>20D超额</th><th>&gt;20E</th></tr></thead>
+          <thead><tr><th>ETF</th><th class="num">1日</th><th class="num">5日</th><th class="num">20日</th><th class="num">20D超额</th><th>&gt;20E</th></tr></thead>
           <tbody>
             {% for e in doc.sectorEtfs %}
             <tr>
-              <td><b>{{ e.symbol }}</b> {{ e.name }}</td>
-              <td>{{ e.pct1d|pct }}</td>
-              <td>{{ e.pct5d|pct }}</td>
-              <td>{{ e.pct20d|pct }}</td>
-              <td>{{ e.rs20vsSpy|pct }}</td>
+              <td><b class="mono">{{ e.symbol }}</b> {{ e.name }}</td>
+              <td class="num">{{ e.pct1d|pct }}</td>
+              <td class="num">{{ e.pct5d|pct }}</td>
+              <td class="num">{{ e.pct20d|pct }}</td>
+              <td class="num">{{ e.rs20vsSpy|pct }}</td>
               <td>{% if e.above20ema %}<span class="pos">是</span>{% else %}<span class="neg">否</span>{% endif %}</td>
             </tr>
             {% else %}
@@ -303,22 +314,24 @@
   </details>
 </div>
 
-<section id="sec-plan" class="card scroll-target">
-  <h2>7. 次日交易计划 &amp; 复盘结论</h2>
-  <div class="grid-2">
-    <div>
-      <div class="stat-label" style="margin-bottom:6px;">开盘优先盯盘顺序</div>
-      <ol>{% for sym in doc.nextDayPlan.openingOrder %}<li><span class="ticker" data-sym="{{ sym|clean_sym }}">{{ sym }}</span></li>{% else %}<li class="muted">空仓观察</li>{% endfor %}</ol>
-      <div class="stat-label" style="margin:12px 0 6px;">关键触发条件</div>
-      <ul>{% for k in doc.nextDayPlan.keyTriggers %}<li>{{ k }}</li>{% else %}<li class="muted">无</li>{% endfor %}</ul>
-    </div>
-    <div>
-      <div class="stat-label" style="margin-bottom:6px;">仓位纪律提示</div>
-      <p style="margin-bottom:10px;">{{ doc.nextDayPlan.exposureNote or "—" }}</p>
-      <div class="stat-label" style="margin-bottom:6px;">今日核心结论</div>
-      <p style="margin-bottom:10px;"><b>{{ doc.conclusion.summary }}</b></p>
-      <div class="stat-label" style="margin-bottom:6px;">与上一交易日变化</div>
-      <p class="muted">{{ doc.conclusion.diffFromPrevDay }}</p>
+<section id="sec-plan" class="panel scroll-target">
+  <div class="panel-head"><h2>7. 次日交易计划与复盘结论</h2></div>
+  <div class="panel-body">
+    <div class="grid-2">
+      <div>
+        <div class="kpi-label" style="margin-bottom:6px;">开盘优先盯盘顺序</div>
+        <ol>{% for sym in doc.nextDayPlan.openingOrder %}<li><button type="button" class="ticker" data-sym="{{ sym|clean_sym }}">{{ sym }}</button></li>{% else %}<li class="muted">空仓观察</li>{% endfor %}</ol>
+        <div class="kpi-label" style="margin:12px 0 6px;">关键触发条件</div>
+        <ul>{% for k in doc.nextDayPlan.keyTriggers %}<li>{{ k }}</li>{% else %}<li class="muted">无</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <div class="kpi-label" style="margin-bottom:6px;">仓位纪律提示</div>
+        <p style="margin-bottom:10px;">{{ doc.nextDayPlan.exposureNote or "--" }}</p>
+        <div class="kpi-label" style="margin-bottom:6px;">今日核心结论</div>
+        <p style="margin-bottom:10px;"><b>{{ doc.conclusion.summary }}</b></p>
+        <div class="kpi-label" style="margin-bottom:6px;">与上一交易日变化</div>
+        <p class="muted">{{ doc.conclusion.diffFromPrevDay }}</p>
+      </div>
     </div>
   </div>
 </section>

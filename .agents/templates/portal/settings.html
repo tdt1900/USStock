@@ -6,16 +6,21 @@
     <div class="subtitle">支持在线维护外部数据源与告警通知密钥；系统核心访问密钥由服务端安全托管（只读）</div>
   </div>
   <div class="hdr-right">
-    <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()">🔔 发送飞书测试消息</button>
+    <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()">发送飞书测试消息</button>
   </div>
 </header>
 
 {% if flash %}
-<div class="callout callout-success" style="margin-bottom:16px;"><div class="callout-body">{{ flash }}</div></div>
+<div class="callouts">
+  <div class="callout callout-success"><div class="callout-body">{{ flash }}</div></div>
+</div>
 {% endif %}
 
-<section class="card">
-  <h2><span>运行时配置项</span><span class="hint">留空保存表示维持原值，填入 <code>__CLEAR__</code> 可清空</span></h2>
+<section class="panel">
+  <div class="panel-head">
+    <h2>运行时配置项</h2>
+    <span class="hint">留空保存表示维持原值，填入 <code class="tos-code">__CLEAR__</code> 可清空</span>
+  </div>
   <form method="post" action="/settings/save">
     <div class="tbl-wrap">
       <table>
@@ -23,12 +28,12 @@
         <tbody>
           {% for r in rows %}
           <tr>
-            <td><b>{{ r.label }}</b></td>
-            <td>{% if r.configured %}<span class="badge badge-green">已配置</span> <code class="tos-code">{{ r.masked }}</code>{% else %}<span class="badge badge-gray">未配置</span>{% endif %}</td>
+            <td><label for="sec-{{ r.key }}"><b>{{ r.label }}</b></label></td>
+            <td>{% if r.configured %}<span class="tag tag-accent">已配置</span> <code class="tos-code">{{ r.masked }}</code>{% else %}<span class="tag tag-neutral">未配置</span>{% endif %}</td>
             <td class="muted">{{ r.source }}</td>
             <td>
               {% if r.editable %}
-              <input class="inp" type="password" name="{{ r.key }}" placeholder="留空保持不变" autocomplete="new-password" style="width:100%;min-width:220px;">
+              <input id="sec-{{ r.key }}" class="inp" type="password" name="{{ r.key }}" placeholder="留空保持不变" autocomplete="new-password" style="width:100%;min-width:220px;">
               {% else %}
               <span class="muted">只读（服务端托管）</span>
               {% endif %}
@@ -38,7 +43,7 @@
         </tbody>
       </table>
     </div>
-    <div style="margin-top:14px;"><button class="btn" type="submit">保存设置</button></div>
+    <div class="panel-body"><button class="btn" type="submit">保存设置</button></div>
   </form>
 </section>
 {% endblock %}
@@ -51,10 +56,10 @@ function testWebhook() {
   fetch('/api/settings/test-webhook', {method: 'POST'})
     .then(function(r){ return r.json().then(function(j){ return {ok: r.ok && j.ok}; }); })
     .then(function(res){
-      window.usstockToast(res.ok ? '飞书测试消息已发送 ✅' : '发送失败：请先配置并保存飞书 Webhook URL');
+      window.usstockToast(res.ok ? '飞书测试消息已发送' : '发送失败：请先配置并保存飞书 Webhook URL', !res.ok);
     })
     .catch(function(){
-      window.usstockToast('网络异常，飞书测试消息发送失败');
+      window.usstockToast('网络异常，飞书测试消息发送失败', true);
     })
     .finally(function(){ btn.disabled = false; });
 }

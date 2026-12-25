@@ -1,11 +1,39 @@
-/* USStock Pro Pure-Canvas Charting Engine (Zero CDN, Retina-DPI, Crosshair HUD) */
+/* USStock Pure-Canvas Charting Engine (OKX/Binance Terminal Polish, Retina-DPI, Crosshair + Y-Axis Pill) */
 (function(){
   'use strict';
 
+  function tok(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
+  function theme() {
+    return {
+      bg: tok('--bg-panel', '#111216'),
+      page: tok('--bg-page', '#07080A'),
+      grid: tok('--chart-grid', '#181A20'),
+      axis: tok('--chart-axis', '#2B2F3A'),
+      crosshair: tok('--chart-crosshair', '#8E929B'),
+      text: tok('--chart-text', '#8E929B'),
+      primary: tok('--text-primary', '#F5F6F8'),
+      up: tok('--up', '#00B574'),
+      down: tok('--down', '#F6465D'),
+      volUp: tok('--vol-up', 'rgba(0, 181, 116, 0.36)'),
+      volDown: tok('--vol-down', 'rgba(246, 70, 93, 0.36)'),
+      accent: tok('--accent', '#2D7BFF'),
+      warn: tok('--warning', '#F0B90B'),
+      ma5: tok('--ma5', '#F0B90B'),
+      ma10: tok('--ma10', '#2D7BFF'),
+      ma20: tok('--ma20', '#A78BFA'),
+      ma60: tok('--ma60', '#6B707B'),
+      fontNum: tok('--font-num', 'ui-monospace, Menlo, monospace')
+    };
+  }
+
   function setupCanvas(container, heightPx) {
     container.innerHTML = '';
-    var w = Math.max(260, container.clientWidth || 460);
-    var h = heightPx || 270;
+    var w = Math.max(260, container.clientWidth || 480);
+    var h = heightPx || 360;
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     var cv = document.createElement('canvas');
     cv.width = Math.round(w * dpr);
@@ -19,17 +47,40 @@
     return { cv: cv, ctx: ctx, w: w, h: h };
   }
 
+  function renderLoadingState(container, label) {
+    container.innerHTML = '<div class="empty-box" style="text-align:center;" aria-busy="true">' + (label || '正在加载 K 线数据...') + '</div>';
+  }
+
+  function renderChartError(container, message, onRetry) {
+    container.innerHTML = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'err-inline';
+    var msg = document.createElement('span');
+    msg.textContent = message || '图表数据加载失败';
+    wrap.appendChild(msg);
+    if (typeof onRetry === 'function') {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-alt btn-xs';
+      btn.textContent = '重试';
+      btn.addEventListener('click', onRetry);
+      wrap.appendChild(btn);
+    }
+    container.appendChild(wrap);
+  }
+
   function renderCandleChart(container, payload, opts) {
     var bars = (payload && payload.candles) || [];
     if (!bars.length) {
-      container.innerHTML = '<div class="empty-box" style="padding:18px;text-align:center;">暂无 K 线数据</div>';
+      container.innerHTML = '<div class="empty-box" style="text-align:center;">暂无 K 线数据</div>';
       return;
     }
+    var T = theme();
     var levels = (payload && payload.levels) || [];
-    var h = (opts && opts.height) || 280;
-    var pad = { top: 22, right: 56, bottom: 20, left: 6 };
-    var volH = Math.round((h - pad.top - pad.bottom) * 0.22);
-    var priceH = (h - pad.top - pad.bottom) - volH - 10;
+    var h = (opts && opts.height) || 360;
+    var pad = { top: 26, right: 62, bottom: 24, left: 8 };
+    var volH = Math.round((h - pad.top - pad.bottom) * 0.20);
+    var priceH = (h - pad.top - pad.bottom) - volH - 12;
 
     var minP = Infinity, maxP = -Infinity, maxV = 1;
     bars.forEach(function(b){
@@ -42,24 +93,24 @@
       if (lv.price > maxP) maxP = lv.price;
     });
     var span = Math.max(0.01, maxP - minP);
-    minP -= span * 0.05;
-    maxP += span * 0.05;
+    minP -= span * 0.06;
+    maxP += span * 0.06;
     span = maxP - minP;
 
     var s = setupCanvas(container, h);
     var plotW = s.w - pad.left - pad.right;
     var stepX = plotW / bars.length;
-    var bodyW = Math.max(2, Math.min(9, stepX * 0.66));
+    var bodyW = Math.max(2, Math.min(9, stepX * 0.68));
 
     function xOf(i) { return pad.left + stepX * i + stepX * 0.5; }
     function yOfP(p) { return pad.top + ((maxP - p) / span) * priceH; }
-    function yOfV(v) { return pad.top + priceH + 10 + volH - (v / maxV) * volH; }
+    function yOfV(v) { return pad.top + priceH + 12 + volH - (v / maxV) * volH; }
 
     function drawLine(key, color, width) {
       var ctx = s.ctx;
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = width || 1.25;
+      ctx.lineWidth = width || 1.15;
       ctx.beginPath();
       var started = false;
       bars.forEach(function(b, i){
@@ -75,34 +126,34 @@
     function paint(hoverIdx) {
       var ctx = s.ctx;
       ctx.clearRect(0, 0, s.w, s.h);
-      ctx.fillStyle = '#0d1320';
+      ctx.fillStyle = T.bg;
       ctx.fillRect(0, 0, s.w, s.h);
 
-      // Horizontal price grid
-      ctx.font = '10px -apple-system, ui-monospace, Menlo, monospace';
+      // Horizontal price grid + Y-axis separator
+      ctx.font = '11px ' + T.fontNum;
       ctx.textAlign = 'left';
       for (var g = 0; g <= 4; g++) {
         var gp = minP + (span * g) / 4;
-        var gy = yOfP(gp);
-        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        var gy = Math.round(yOfP(gp)) + 0.5;
+        ctx.strokeStyle = T.grid;
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(pad.left, gy); ctx.lineTo(s.w - pad.right, gy); ctx.stroke();
-        ctx.fillStyle = '#6b7280';
-        ctx.fillText(gp.toFixed(gp >= 100 ? 0 : 1), s.w - pad.right + 5, gy + 3);
+        ctx.fillStyle = T.text;
+        ctx.fillText(gp.toFixed(gp >= 100 ? 0 : 1), s.w - pad.right + 7, gy + 4);
       }
 
-      // Price overlay levels (Entry / Stop / +2R / AVWAP)
+      // Overlay levels
       levels.forEach(function(lv){
-        var ly = yOfP(lv.price);
+        var ly = Math.round(yOfP(lv.price)) + 0.5;
         ctx.save();
         ctx.setLineDash([4, 3]);
-        ctx.strokeStyle = lv.color || '#38bdf8';
+        ctx.strokeStyle = lv.color || T.accent;
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(pad.left, ly); ctx.lineTo(s.w - pad.right, ly); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = lv.color || '#38bdf8';
-        ctx.font = 'bold 9.5px -apple-system, sans-serif';
-        ctx.fillText(lv.label + ' $' + lv.price.toFixed(1), pad.left + 4, Math.max(12, ly - 3));
+        ctx.fillStyle = lv.color || T.accent;
+        ctx.font = '500 11px ' + T.fontNum;
+        ctx.fillText(lv.label + ' $' + lv.price.toFixed(1), pad.left + 4, Math.max(14, ly - 3));
         ctx.restore();
       });
 
@@ -110,55 +161,88 @@
       bars.forEach(function(b, i){
         var x = xOf(i);
         var up = b.c >= b.o;
-        var col = up ? '#22c55e' : '#ef4444';
+        var col = up ? T.up : T.down;
         ctx.strokeStyle = col;
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(x, yOfP(b.h)); ctx.lineTo(x, yOfP(b.l)); ctx.stroke();
         var topY = yOfP(Math.max(b.o, b.c));
         var botY = yOfP(Math.min(b.o, b.c));
+        var bh = Math.max(1.5, botY - topY);
         ctx.fillStyle = col;
-        ctx.fillRect(x - bodyW / 2, topY, bodyW, Math.max(1.5, botY - topY));
-        ctx.globalAlpha = 0.42;
+        ctx.fillRect(x - bodyW / 2, topY, bodyW, bh);
+        ctx.fillStyle = up ? T.volUp : T.volDown;
         var vy = yOfV(b.v);
-        ctx.fillRect(x - bodyW / 2, vy, bodyW, Math.max(1, (pad.top + priceH + 10 + volH) - vy));
-        ctx.globalAlpha = 1;
+        ctx.fillRect(x - bodyW / 2, vy, bodyW, Math.max(1, (pad.top + priceH + 12 + volH) - vy));
       });
 
-      drawLine('e10', '#38bdf8', 1.2);
-      drawLine('e20', '#f59e0b', 1.25);
-      drawLine('s50', '#a78bfa', 1.35);
-      drawLine('vsma20', '#64748b', 0.9);
+      drawLine('e10', T.ma5, 1.1);
+      drawLine('e20', T.ma10, 1.15);
+      drawLine('s50', T.ma20, 1.2);
+      drawLine('vsma20', T.ma60, 0.9);
 
-      // Legend / Hover HUD
+      // Active / hovered bar HUD + Y-axis price pill
       var idx = (hoverIdx != null && hoverIdx >= 0 && hoverIdx < bars.length) ? hoverIdx : (bars.length - 1);
       var hb = bars[idx];
       var chg = idx > 0 ? ((hb.c / bars[idx - 1].c - 1) * 100) : 0;
-      ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = '#e5e7eb';
-      var hud = hb.t + '  O:' + hb.o.toFixed(2) + ' H:' + hb.h.toFixed(2) + ' L:' + hb.l.toFixed(2) + ' C:' + hb.c.toFixed(2) + ' (' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%)';
-      ctx.fillText(hud, pad.left + 4, 13);
+      var barUp = chg >= 0;
 
-      // Date ticks
-      ctx.fillStyle = '#6b7280';
-      ctx.font = '9.5px ui-monospace, Menlo, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(bars[0].t.slice(5), pad.left + 2, h - 5);
-      ctx.textAlign = 'center';
-      ctx.fillText(bars[Math.floor(bars.length / 2)].t.slice(5), s.w / 2 - 20, h - 5);
-      ctx.textAlign = 'right';
-      ctx.fillText(bars[bars.length - 1].t.slice(5), s.w - pad.right, h - 5);
-
+      // Crosshair (horizontal + vertical)
       if (hoverIdx != null && hoverIdx >= 0 && hoverIdx < bars.length) {
-        var hx = xOf(hoverIdx);
+        var hx = Math.round(xOf(hoverIdx)) + 0.5;
+        var hy = Math.round(yOfP(hb.c)) + 0.5;
         ctx.save();
         ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = 'rgba(229,231,235,0.45)';
+        ctx.strokeStyle = T.crosshair;
+        ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(hx, pad.top); ctx.lineTo(hx, h - pad.bottom); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.left, hy); ctx.lineTo(s.w - pad.right, hy); ctx.stroke();
         ctx.restore();
       }
+
+      // Y-axis current/hovered price badge
+      var pillY = Math.max(pad.top + 8, Math.min(pad.top + priceH - 8, yOfP(hb.c)));
+      ctx.fillStyle = barUp ? T.up : T.down;
+      ctx.fillRect(s.w - pad.right + 2, pillY - 9, pad.right - 5, 18);
+      ctx.fillStyle = T.page;
+      ctx.font = '600 11px ' + T.fontNum;
+      ctx.textAlign = 'left';
+      ctx.fillText(hb.c.toFixed(hb.c >= 100 ? 1 : 2), s.w - pad.right + 6, pillY + 4);
+
+      // Responsive OHLC HUD (compact on narrow mobile)
+      ctx.font = '11px ' + T.fontNum;
+      ctx.fillStyle = T.primary;
+      ctx.textAlign = 'left';
+      var hud = s.w < 430
+        ? (hb.t.slice(5) + '  C:' + hb.c.toFixed(2) + ' (' + (barUp ? '+' : '') + chg.toFixed(2) + '%)')
+        : (hb.t + '  O:' + hb.o.toFixed(2) + '  H:' + hb.h.toFixed(2) + '  L:' + hb.l.toFixed(2) + '  C:' + hb.c.toFixed(2) + '  (' + (barUp ? '+' : '') + chg.toFixed(2) + '%)');
+      ctx.fillText(hud, pad.left + 4, 15);
+
+      // Date ticks
+      ctx.fillStyle = T.text;
+      ctx.font = '11px ' + T.fontNum;
+      ctx.textAlign = 'left';
+      ctx.fillText(bars[0].t.slice(5), pad.left + 2, h - 6);
+      ctx.textAlign = 'center';
+      ctx.fillText(bars[Math.floor(bars.length / 2)].t.slice(5), (s.w - pad.right) / 2, h - 6);
+      ctx.textAlign = 'right';
+      ctx.fillText(bars[bars.length - 1].t.slice(5), s.w - pad.right, h - 6);
     }
 
     paint(null);
+    if (typeof ResizeObserver !== 'undefined') {
+      if (container._ro) container._ro.disconnect();
+      var lastW = container.clientWidth;
+      container._ro = new ResizeObserver(function(){
+        var nw = container.clientWidth;
+        if (nw && Math.abs(nw - lastW) > 8) {
+          lastW = nw;
+          requestAnimationFrame(function(){
+            renderCandleChart(container, payload, opts);
+          });
+        }
+      });
+      container._ro.observe(container);
+    }
     s.cv.addEventListener('mousemove', function(e){
       var rect = s.cv.getBoundingClientRect();
       var x = e.clientX - rect.left;
@@ -170,10 +254,11 @@
 
   function renderEquityCurve(container, points) {
     if (!points || points.length < 2) {
-      container.innerHTML = '<div class="empty-box" style="padding:18px;text-align:center;">记账满 1 笔交易后自动生成净值与回撤曲线</div>';
+      container.innerHTML = '<div class="empty-box" style="text-align:center;">记账满 1 笔交易后自动生成净值与回撤曲线</div>';
       return;
     }
-    var h = 190, pad = { top: 18, right: 56, bottom: 20, left: 8 };
+    var T = theme();
+    var h = 210, pad = { top: 22, right: 64, bottom: 22, left: 8 };
     var s = setupCanvas(container, h);
     var ctx = s.ctx;
     var vals = points.map(function(p){ return p.equity; });
@@ -186,55 +271,57 @@
     function xOf(i) { return pad.left + (plotW * i) / (points.length - 1); }
     function yOf(v) { return pad.top + ((maxV - v) / span) * plotH; }
 
-    ctx.fillStyle = '#0d1320';
+    ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, s.w, s.h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.strokeStyle = T.grid;
+    ctx.lineWidth = 1;
     for (var g = 0; g <= 3; g++) {
       var gv = minV + (span * g) / 3;
-      var gy = yOf(gv);
+      var gy = Math.round(yOf(gv)) + 0.5;
       ctx.beginPath(); ctx.moveTo(pad.left, gy); ctx.lineTo(s.w - pad.right, gy); ctx.stroke();
-      ctx.fillStyle = '#6b7280';
-      ctx.font = '10px ui-monospace, Menlo, monospace';
-      ctx.fillText('$' + Math.round(gv).toLocaleString(), s.w - pad.right + 4, gy + 3);
+      ctx.fillStyle = T.text;
+      ctx.font = '11px ' + T.fontNum;
+      ctx.fillText('$' + Math.round(gv).toLocaleString(), s.w - pad.right + 6, gy + 4);
     }
-    // Area fill
+
+    var isPositive = vals[vals.length - 1] >= vals[0];
     ctx.beginPath();
     ctx.moveTo(xOf(0), pad.top + plotH);
     points.forEach(function(p, i){ ctx.lineTo(xOf(i), yOf(p.equity)); });
     ctx.lineTo(xOf(points.length - 1), pad.top + plotH);
     ctx.closePath();
-    ctx.fillStyle = vals[vals.length - 1] >= vals[0] ? 'rgba(34,197,94,0.16)' : 'rgba(239,68,68,0.16)';
+    ctx.fillStyle = isPositive ? 'rgba(0, 181, 116, 0.12)' : 'rgba(246, 70, 93, 0.12)';
     ctx.fill();
 
-    // Line
     ctx.beginPath();
     points.forEach(function(p, i){
       if (i === 0) ctx.moveTo(xOf(i), yOf(p.equity));
       else ctx.lineTo(xOf(i), yOf(p.equity));
     });
-    ctx.strokeStyle = vals[vals.length - 1] >= vals[0] ? '#22c55e' : '#ef4444';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isPositive ? T.up : T.down;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    ctx.fillStyle = '#e5e7eb';
-    ctx.font = 'bold 10.5px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = T.primary;
+    ctx.font = '500 11px ' + T.fontNum;
     var maxDd = Math.min.apply(null, points.map(function(p){ return p.ddPct; }));
-    ctx.fillText('净值: $' + Math.round(vals[vals.length - 1]).toLocaleString() + '  |  最大回撤: ' + maxDd.toFixed(2) + '%', pad.left + 4, 13);
+    ctx.fillText('净值: $' + Math.round(vals[vals.length - 1]).toLocaleString() + '  |  最大回撤: ' + maxDd.toFixed(2) + '%', pad.left + 4, 15);
   }
 
   function renderRHistogram(container, bins) {
     if (!bins || !bins.length) {
-      container.innerHTML = '<div class="empty-box" style="padding:18px;text-align:center;">暂无 R 分布数据</div>';
+      container.innerHTML = '<div class="empty-box" style="text-align:center;">暂无 R 分布数据</div>';
       return;
     }
-    var h = 190, pad = { top: 18, right: 12, bottom: 26, left: 12 };
+    var T = theme();
+    var h = 210, pad = { top: 22, right: 12, bottom: 28, left: 12 };
     var s = setupCanvas(container, h);
     var ctx = s.ctx;
     var maxC = Math.max(1, Math.max.apply(null, bins.map(function(b){ return b.count; })));
     var plotW = s.w - pad.left - pad.right;
     var plotH = h - pad.top - pad.bottom;
     var bw = plotW / bins.length;
-    ctx.fillStyle = '#0d1320';
+    ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, s.w, s.h);
     bins.forEach(function(b, i){
       var bh = (b.count / maxC) * (plotH - 14);
@@ -242,14 +329,14 @@
       var rw = bw * 0.68;
       var by = pad.top + plotH - bh;
       var isNeg = b.label.indexOf('-') !== -1 || b.label.indexOf('<') !== -1;
-      ctx.fillStyle = isNeg ? 'rgba(239,68,68,0.75)' : (b.label.indexOf('2') !== -1 || b.label.indexOf('3') !== -1 ? 'rgba(34,197,94,0.82)' : 'rgba(56,189,248,0.75)');
+      ctx.fillStyle = isNeg ? T.down : (b.label.indexOf('2') !== -1 || b.label.indexOf('3') !== -1 ? T.up : T.accent);
       ctx.fillRect(bx, by, rw, Math.max(2, bh));
-      ctx.fillStyle = '#e5e7eb';
-      ctx.font = 'bold 10.5px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = T.primary;
+      ctx.font = '500 11px ' + T.fontNum;
       ctx.textAlign = 'center';
       ctx.fillText(String(b.count), bx + rw / 2, by - 4);
-      ctx.fillStyle = '#9ca3af';
-      ctx.font = '10px -apple-system, sans-serif';
+      ctx.fillStyle = T.text;
+      ctx.font = '11px ' + T.fontNum;
       ctx.fillText(b.label, bx + rw / 2, h - 8);
     });
   }
@@ -257,6 +344,8 @@
   window.USStockCharts = {
     renderCandleChart: renderCandleChart,
     renderEquityCurve: renderEquityCurve,
-    renderRHistogram: renderRHistogram
+    renderRHistogram: renderRHistogram,
+    renderLoadingSkeleton: renderLoadingState,
+    renderChartError: renderChartError
   };
 })();

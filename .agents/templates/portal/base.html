@@ -3,31 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{ title }} · USStock</title>
+<meta name="description" content="USStock 美股护城河高弹性核心池波段复盘、持仓 Open Heat 风控与 thinkorswim 条件单工作台。">
+<title>{{ title }} | USStock</title>
 <style>{{ common_css | safe }}</style>
 {% block head_extra %}{% endblock %}
 </head>
 <body>
-<div class="topbar-wrap">
-  <nav class="topnav">
-    <a class="nav-brand" href="/">US<span>Stock</span></a>
-    <div class="nav-links">
+<header class="topbar-wrap">
+  <nav class="topnav" aria-label="主导航">
+    <a class="nav-brand" href="/">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12L6 8l3 2.5L14 4"/><path d="M11 4h3v3"/></svg>
+      <span>US<span>Stock</span></span>
+    </a>
+    <button id="navMenuBtn" class="btn btn-alt btn-xs nav-menu-btn" type="button" aria-expanded="false" aria-controls="navLinks" onclick="toggleMobileNav()">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+      <span>菜单</span>
+    </button>
+    <div id="navLinks" class="nav-links">
       {% for item in nav_items %}
       <a href="{{ item.href }}" id="nav-{{ item.id }}" class="{% if active_nav == item.id %}active{% endif %}">{{ item.label }}</a>
       {% endfor %}
     </div>
     <form class="nav-search" onsubmit="event.preventDefault();var v=this.sym.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}">
-      <span id="mktPill" class="mkt-pill mkt-{{ market_status.phase }}" title="{{ market_status.etTime }} · {{ market_status.countdownLabel }} {{ market_status.countdown }}">
-        <span class="mkt-dot"></span>
+      <span id="mktPill" class="mkt-pill mkt-{{ market_status.phase }}" title="{{ market_status.etTime }} {{ market_status.countdownLabel }} {{ market_status.countdown }}">
+        <span class="mkt-dot" aria-hidden="true"></span>
         <span>{{ market_status.label }}</span>
         <span id="mktClock" class="mkt-et-hide">{{ market_status.etShort }}</span>
         <span class="muted" id="mktCd">{{ market_status.countdownLabel }} {{ market_status.countdown }}</span>
       </span>
-      <input name="sym" placeholder="代码..." autocomplete="off">
-      <button class="btn btn-alt" type="button" onclick="window.openCmdK&&openCmdK()" style="padding:5px 8px;font-size:11.5px;">⌘K</button>
+      <div class="search-wrap">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <label class="sr-only" for="navSymInput">搜索股票代码</label>
+        <input id="navSymInput" name="sym" placeholder="代码..." autocomplete="off">
+      </div>
+      <button class="btn btn-alt btn-xs mono" type="button" onclick="window.openCmdK&&openCmdK()" aria-label="打开快捷指令面板">⌘K</button>
     </form>
   </nav>
-</div>
+</header>
 
 <main class="page-wrap">
 {% if sub_nav_items %}
@@ -38,32 +50,67 @@
 </nav>
 {% endif %}
 {% block content %}{% endblock %}
-<footer class="foot">USStock · 美股护城河高弹性波段工作台 · 单击代码高亮，双击打开 ToS 诊断抽屉 · 美股语义（绿涨 / 红跌）</footer>
+<footer class="foot">
+  <span>USStock 美股护城河高弹性波段工作台（单击代码高亮，双击打开 ToS 诊断抽屉）</span>
+  <span>美股语义: 绿涨 / 红跌</span>
+</footer>
 </main>
+
+<nav class="mob-nav" aria-label="移动端主导航">
+  <a href="/" class="{% if active_nav == 'home' %}active{% endif %}">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+    <span>总览</span>
+  </a>
+  <a href="/battle" class="{% if active_nav == 'battle' %}active{% endif %}">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg>
+    <span>作战</span>
+  </a>
+  <a href="/daily" class="{% if active_nav == 'review' %}active{% endif %}">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 12L6 8l3 2.5L13.5 4.5"/></svg>
+    <span>复盘</span>
+  </a>
+  <a href="/positions" class="{% if active_nav == 'desk' %}active{% endif %}">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2 7h12"/></svg>
+    <span>台账</span>
+  </a>
+  <a href="/universe" class="{% if active_nav == 'research' %}active{% endif %}">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4h10M3 8h7M3 12h5"/></svg>
+    <span>选股</span>
+  </a>
+</nav>
 
 <script src="/assets/charts.js"></script>
 {% include "portal/stock_drawer.html" %}
-<div id="cmdkMask" class="cmdk-mask" onclick="if(event.target===this)closeCmdK()">
+<div id="cmdkMask" class="cmdk-mask" role="dialog" aria-modal="true" aria-label="快捷指令面板" onclick="if(event.target===this)closeCmdK()">
   <div class="cmdk-box">
-    <input id="cmdkInput" placeholder="输入股票代码诊断，或搜索页面 / 指令 (如 NVDA, battle, positions)..." autocomplete="off">
+    <label class="sr-only" for="cmdkInput">输入股票代码或页面指令</label>
+    <input id="cmdkInput" placeholder="输入股票代码诊断，或搜索页面 (如 NVDA, battle, positions)..." autocomplete="off">
     <div id="cmdkList" class="cmdk-list"></div>
   </div>
 </div>
-<div id="toast" class="toast"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script>
 (function(){
   var toastTimer = null;
-  function showToast(msg) {
+  function showToast(msg, isWarn) {
     var t = document.getElementById('toast');
     if (!t) return;
     t.textContent = msg;
+    t.classList.toggle('toast-warn', !!isWarn);
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2200);
+    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 3000);
   }
   window.usstockToast = showToast;
   window.usstockEsc = function(s) {
     return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  };
+  window.toggleMobileNav = function() {
+    var links = document.getElementById('navLinks');
+    var btn = document.getElementById('navMenuBtn');
+    if (!links || !btn) return;
+    var open = links.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   };
 
   var activeSym = null;
@@ -110,15 +157,16 @@
   }
 
   var CMDK_ITEMS = [
-    { label: '🎯 今日实盘作战台', hint: '/battle', href: '/battle' },
-    { label: '📊 盘后日复盘看板', hint: '/daily', href: '/daily' },
-    { label: '⚡ 盘前雷达与 EP 跳空', hint: '/premarket', href: '/premarket' },
-    { label: '💼 持仓风控与实盘账本', hint: '/positions', href: '/positions' },
-    { label: '📈 Top 100 RS 选股筛查器', hint: '/universe', href: '/universe' },
-    { label: '🧪 路径感知回测与归因', hint: '/backtest', href: '/backtest' },
-    { label: '🛠 作业健康与审计', hint: '/health', href: '/health' },
-    { label: '🔑 密钥与飞书告警设置', hint: '/settings', href: '/settings' }
+    { label: '今日实盘作战台', hint: '/battle', href: '/battle' },
+    { label: '盘后日复盘看板', hint: '/daily', href: '/daily' },
+    { label: '盘前雷达与 EP 跳空', hint: '/premarket', href: '/premarket' },
+    { label: '持仓风控与实盘账本', hint: '/positions', href: '/positions' },
+    { label: 'Top 100 RS 选股筛查器', hint: '/universe', href: '/universe' },
+    { label: '路径感知回测与归因', hint: '/backtest', href: '/backtest' },
+    { label: '作业健康与审计', hint: '/health', href: '/health' },
+    { label: '密钥与飞书告警设置', hint: '/settings', href: '/settings' }
   ];
+  var cmdkLastFocus = null;
   function renderCmdK(q) {
     var list = document.getElementById('cmdkList');
     if (!list) return;
@@ -126,23 +174,28 @@
     var up = term.toUpperCase();
     var html = '';
     if (/^[A-Z][A-Z0-9.\-]{0,6}$/.test(up)) {
-      html += '<div class="cmdk-item" onclick="closeCmdK();openStockDrawer(\'' + up + '\')"><span>📈 打开 <b>' + up + '</b> K线诊断与 ToS 算仓</span><span class="muted">Enter</span></div>';
+      html += '<button type="button" class="cmdk-item" onclick="closeCmdK();openStockDrawer(\'' + up + '\')"><span>打开 <b>' + up + '</b> K 线诊断与 ToS 算仓</span><span class="muted mono">Enter</span></button>';
     }
     CMDK_ITEMS.forEach(function(it){
       if (!term || (it.label + ' ' + it.hint).toLowerCase().indexOf(term.toLowerCase()) !== -1) {
-        html += '<a class="cmdk-item" href="' + it.href + '"><span>' + it.label + '</span><span class="muted">' + it.hint + '</span></a>';
+        html += '<a class="cmdk-item" href="' + it.href + '"><span>' + it.label + '</span><span class="muted mono">' + it.hint + '</span></a>';
       }
     });
-    list.innerHTML = html || '<div class="empty-box" style="padding:12px;">无匹配项</div>';
+    list.innerHTML = html || '<div class="empty-box" style="padding:10px;">无匹配项</div>';
   }
   window.openCmdK = function() {
     var m = document.getElementById('cmdkMask'), inp = document.getElementById('cmdkInput');
     if (!m || !inp) return;
+    cmdkLastFocus = document.activeElement;
     m.classList.add('open'); inp.value = ''; renderCmdK(''); inp.focus();
   };
   window.closeCmdK = function() {
     var m = document.getElementById('cmdkMask');
     if (m) m.classList.remove('open');
+    if (cmdkLastFocus && typeof cmdkLastFocus.focus === 'function') {
+      cmdkLastFocus.focus();
+      cmdkLastFocus = null;
+    }
   };
   var cInp = document.getElementById('cmdkInput');
   if (cInp) {

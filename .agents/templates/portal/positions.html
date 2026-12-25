@@ -2,93 +2,99 @@
 {% block content %}
 <header class="page-head">
   <div>
-    <h1>交易台账 · 持仓风控 &amp; 实盘账本</h1>
-    <div class="subtitle">持仓更新于 {{ cfg.updatedAt or "—" }} · 实时在险阀门与多批次实盘交易纪律复盘</div>
+    <h1>交易台账 · 持仓风控与实盘账本</h1>
+    <div class="subtitle">持仓更新于 {{ cfg.updatedAt or "--" }} · 实时在险阀门与多批次实盘交易纪律复盘</div>
   </div>
   <div class="hdr-right">
-    <button id="btnEval" class="btn" type="button" onclick="evalPositionsLive(true)">🔄 拉取行情 &amp; 重算 Free-Roll 裁决</button>
+    <button id="btnEval" class="btn" type="button" onclick="evalPositionsLive(true)">拉取行情并重算 Free-Roll 裁决</button>
     <a class="btn btn-alt" href="/api/tos-watchlist">下载 ToS Watchlist</a>
   </div>
 </header>
 
 {% if flash %}
-<div class="callout callout-success" style="margin-bottom:16px;">
-  <div class="callout-title">操作提示</div>
-  <div class="callout-body">{{ flash }}</div>
+<div class="callouts">
+  <div class="callout callout-success">
+    <div class="callout-title">操作提示</div>
+    <div class="callout-body">{{ flash }}</div>
+  </div>
 </div>
 {% endif %}
 
-<div class="tabs" role="tablist">
-  <button type="button" class="tab-btn {% if active_tab != 'journal' %}active{% endif %}" data-tab="positions" onclick="switchDeskTab('positions')">
-    当前持仓 &amp; ToS ({{ positions|length }})
+<div class="tabs" role="tablist" aria-label="交易台账视图切换">
+  <button type="button" role="tab" aria-selected="{{ 'true' if active_tab != 'journal' else 'false' }}" class="tab-btn {% if active_tab != 'journal' %}active{% endif %}" data-tab="positions" onclick="switchDeskTab('positions')">
+    当前持仓与 ToS ({{ positions|length }})
   </button>
-  <button type="button" class="tab-btn {% if active_tab == 'journal' %}active{% endif %}" data-tab="journal" onclick="switchDeskTab('journal')">
+  <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'journal' else 'false' }}" class="tab-btn {% if active_tab == 'journal' %}active{% endif %}" data-tab="journal" onclick="switchDeskTab('journal')">
     实盘交易纪律账本 ({{ journal.stats.total_trades if journal and journal.stats else 0 }})
   </button>
 </div>
 
 <div id="tab-positions" class="tab-pane {% if active_tab != 'journal' %}active{% endif %}">
-<section class="card" style="padding:12px 14px;margin-bottom:14px;">
-  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-    <strong style="font-size:13.5px;">⚡ 策略档位预设（一键联动风险与仓位）</strong>
-    <span class="badge badge-blue">当前：{{ active_strategy.name }}</span>
+<section class="panel">
+  <div class="panel-head">
+    <h2>策略档位预设（一键联动风险与仓位）</h2>
+    <span class="tag tag-accent">当前: {{ active_strategy.name }}</span>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));">
     {% for sp in strategies %}
-    <form method="post" action="/positions/strategy" style="margin:0;">
+    <form method="post" action="/positions/strategy" style="margin:0;border-right:1px solid var(--line-subtle);border-bottom:1px solid var(--line-subtle);">
       <input type="hidden" name="profile_id" value="{{ sp.id }}">
       <input type="hidden" name="next_url" value="/positions">
-      <button type="submit" style="width:100%;text-align:left;background:{% if sp.active %}var(--blue-bg){% else %}var(--panel2){% endif %};border:1px solid {% if sp.active %}var(--blue){% else %}var(--border){% endif %};border-radius:10px;padding:9px 11px;cursor:pointer;color:var(--text);">
+      <button type="submit" style="width:100%;text-align:left;background:{% if sp.active %}var(--bg-selected){% else %}transparent{% endif %};border:0;border-left:2px solid {% if sp.active %}var(--accent){% else %}transparent{% endif %};padding:8px 12px;color:var(--text-primary);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <b style="font-size:13px;">{{ sp.name }}</b>
-          {% if sp.active %}<span class="badge badge-blue">启用中</span>{% endif %}
+          <b style="font-size:12.5px;">{{ sp.name }}</b>
+          {% if sp.active %}<span class="tag tag-accent" style="margin:0;">启用中</span>{% endif %}
         </div>
-        <div class="sub-line" style="color:var(--green);margin-top:2px;">{{ sp.badge }}</div>
+        <div class="sub-line pos" style="margin-top:2px;">{{ sp.badge }}</div>
       </button>
     </form>
     {% endfor %}
   </div>
 </section>
-{% set bar_cls = 'bar-red' if open_heat >= max_heat else ('bar-amber' if open_heat >= max_heat * 0.7 else 'bar-green') %}
-<section class="card port-sec">
-  <h2>未推保本总在险敞口 (Open Heat)<span class="hint">止损 ≥ 成本自动标记为 🟢 无风险底仓（Free Roll），不计入 Open Heat</span></h2>
-  <div class="heat-bar-box">
+
+{% set bar_cls = 'bar-limit' if open_heat >= max_heat else ('bar-warn' if open_heat >= max_heat * 0.7 else 'bar-ok') %}
+<section class="panel panel-priority">
+  <div class="panel-head">
+    <h2>未推保本总在险敞口 (Open Heat)</h2>
+    <span class="hint">止损 &ge; 成本自动标记为无风险底仓（Free Roll），不计入 Open Heat</span>
+  </div>
+  <div class="heat-strip">
     <div class="heat-meta">
-      <span>当前 Open Heat: <b>{{ "%.2f"|format(open_heat) }}%</b> / {{ "%.1f"|format(max_heat) }}% 上限</span>
-      <span class="{{ 'pos' if open_heat < max_heat else 'neg' }}">{{ '✅ 剩余敞口 ' ~ "%.2f"|format(max_heat - open_heat) ~ '%' if open_heat < max_heat else '🔒 已触及风险红线，禁止新开有风险仓位' }}</span>
+      <span>当前 Open Heat: <b class="mono">{{ "%.2f"|format(open_heat) }}%</b> / <span class="mono">{{ "%.1f"|format(max_heat) }}%</span> 上限</span>
+      <span class="mono {{ 'pos' if open_heat < max_heat else 'neg' }}">{{ '剩余敞口 ' ~ "%.2f"|format(max_heat - open_heat) ~ '%' if open_heat < max_heat else '已触及风险红线，禁止新开有风险仓位' }}</span>
     </div>
     <div class="heat-track"><div class="heat-fill {{ bar_cls }}" style="width:{{ '%.1f'|format(heat_pct) }}%"></div></div>
     {% if theme_heat_map %}
-    <div class="sub-line" style="margin-top:8px;">
+    <div class="sub-line" style="margin-top:6px;">
       题材在险分布 (单题材上限 {{ "%.1f"|format(cfg.maxThemeHeatPct or 1.5) }}%):
       {% for th, hp in theme_heat_map.items() %}
-      <span class="badge {% if th in blocked_themes %}badge-red{% else %}badge-gray{% endif %}" style="margin-left:4px;">{{ th }} {{ "%.2f"|format(hp) }}%</span>
+      <span class="tag {% if th in blocked_themes %}tag-down{% else %}tag-neutral{% endif %} mono" style="margin-left:4px;">{{ th }} {{ "%.2f"|format(hp) }}%</span>
       {% endfor %}
-      {% if blocked_themes %}<span class="neg" style="margin-left:6px;font-weight:700;">⛔ 已锁定题材: {{ blocked_themes|join(', ') }}</span>{% endif %}
+      {% if blocked_themes %}<span class="neg" style="margin-left:6px;">已锁定题材: {{ blocked_themes|join(', ') }}</span>{% endif %}
     </div>
     {% endif %}
   </div>
 
   <div class="tbl-wrap">
     <table>
-      <thead><tr><th>代码</th><th>风险状态</th><th>股数</th><th>成本 / 止损</th><th>单笔在险</th><th>+{{ "%.1f"|format(cfg.lockProfitR or 2.0) }}R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
+      <thead><tr><th>代码</th><th>风险状态</th><th class="num">股数</th><th class="num">成本 / 止损</th><th class="num">单笔在险</th><th class="num">+{{ "%.1f"|format(cfg.lockProfitR or 2.0) }}R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
       <tbody>
         {% for p in positions %}
         <tr data-pos-sym="{{ p.symbol }}">
-          <td><span class="ticker" data-sym="{{ p.symbol }}">{{ p.symbol }}</span><div class="sub-line">{{ p.note or "" }}</div></td>
-          <td>{% if p.isFree %}<span class="badge badge-green">🟢 无风险底仓</span>{% else %}<span class="badge badge-red">🔴 有风险仓位</span>{% endif %}</td>
-          <td>{{ p.shares }}</td>
-          <td>${{ "%.2f"|format(p.entryPrice) }}<div class="sub-line {{ 'pos' if p.isFree else 'neg' }}">止损 ${{ "%.2f"|format(p.stopPrice) }}</div></td>
-          <td>{{ "%.2f"|format(p.riskPct) }}%</td>
-          <td>{{ ("$" ~ "%.2f"|format(p.target2R)) if p.target2R else "已推保本" }}</td>
+          <td><button type="button" class="ticker" data-sym="{{ p.symbol }}">{{ p.symbol }}</button><div class="sub-line">{{ p.note or "" }}</div></td>
+          <td>{% if p.isFree %}<span class="tag tag-up">无风险底仓</span>{% else %}<span class="tag tag-down">有风险仓位</span>{% endif %}</td>
+          <td class="num">{{ p.shares }}</td>
+          <td class="num">${{ "%.2f"|format(p.entryPrice) }}<div class="sub-line {{ 'pos' if p.isFree else 'neg' }}">止损 ${{ "%.2f"|format(p.stopPrice) }}</div></td>
+          <td class="num">{{ "%.2f"|format(p.riskPct) }}%</td>
+          <td class="num">{{ ("$" ~ "%.2f"|format(p.target2R)) if p.target2R else "已推保本" }}</td>
           <td class="wrap pos-live-cell"><span class="muted">点击右上角按钮拉取最新裁决</span></td>
           <td>
-            <div class="btn-row" style="margin-top:0;">
+            <div class="btn-row">
               {% if not p.isFree %}
               <form method="post" action="/positions/stop" style="display:inline;">
                 <input type="hidden" name="symbol" value="{{ p.symbol }}">
                 <input type="hidden" name="mode" value="breakeven">
-                <button class="btn btn-xs" type="submit" title="将止损一键上移至成本价，解锁无风险 Free-Roll">🔒 推保本</button>
+                <button class="btn btn-xs" type="submit" title="将止损一键上移至成本价，解锁无风险 Free-Roll">推保本</button>
               </form>
               {% endif %}
               <button class="btn btn-alt btn-xs" type="button" onclick="toggleRowForm('scale-{{ p.symbol }}')">减半锁利</button>
@@ -104,11 +110,11 @@
               <input class="inp" name="stopPrice" type="number" step="0.01" value="{{ '%.2f'|format(p.stopPrice) }}" aria-label="{{ p.symbol }} 止损价">
               <button class="btn btn-alt btn-xs" type="submit">改止损</button>
             </form>
-            <form id="scale-{{ p.symbol }}" method="post" action="/positions/scale-out" class="inline-stop" style="display:none;flex-wrap:wrap;background:var(--panel2);padding:6px;border-radius:6px;border:1px solid var(--border);margin-top:6px;">
+            <form id="scale-{{ p.symbol }}" method="post" action="/positions/scale-out" class="inline-stop" style="display:none;flex-wrap:wrap;background:var(--bg-canvas);padding:6px;border-radius:var(--radius-control);border:1px solid var(--line-default);margin-top:6px;">
               <input type="hidden" name="symbol" value="{{ p.symbol }}">
-              <input class="inp" name="sell_shares" type="number" step="any" value="{{ p.sellHalf }}" placeholder="股数" style="width:62px;" required>
-              <input class="inp" name="exit_price" type="number" step="0.01" value="{{ '%.2f'|format(p.target2R or p.entryPrice) }}" placeholder="成交价" style="width:74px;" required>
-              <label style="font-size:10.5px;color:var(--muted);display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" name="move_to_be" value="1" checked>推保本</label>
+              <input class="inp" name="sell_shares" type="number" step="any" value="{{ p.sellHalf }}" placeholder="股数" aria-label="{{ p.symbol }} 减仓股数" style="width:62px;" required>
+              <input class="inp" name="exit_price" type="number" step="0.01" value="{{ '%.2f'|format(p.target2R or p.entryPrice) }}" placeholder="成交价" aria-label="{{ p.symbol }} 减仓成交价" style="width:74px;" required>
+              <label style="font-size:11px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" name="move_to_be" value="1" checked>推保本</label>
               <button class="btn btn-xs" type="submit">确认减仓+记账</button>
             </form>
           </td>
@@ -123,32 +129,33 @@
 
 <details id="foldAddPos" class="fold-card">
   <summary>
-    <span class="fold-left"><span class="fold-arrow">▶</span> ➕ 新增 / 更新单笔持仓</span>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 新增 / 更新单笔持仓</span>
     <span class="hint">点击展开录入表单</span>
   </summary>
   <div class="fold-body">
     <form method="post" action="/positions/add">
       <div class="form-grid">
-        <div class="field"><label>股票代码</label><input class="inp" name="symbol" placeholder="如 NVDA" required></div>
-        <div class="field"><label>股数</label><input class="inp" name="shares" type="number" step="0.01" required></div>
-        <div class="field"><label>成本价 ($)</label><input class="inp" name="entryPrice" type="number" step="0.01" required></div>
-        <div class="field"><label>硬止损 ($)</label><input class="inp" name="stopPrice" type="number" step="0.01" required></div>
+        <div class="field"><label for="addSym">股票代码</label><input id="addSym" class="inp" name="symbol" placeholder="如 NVDA" required></div>
+        <div class="field"><label for="addShares">股数</label><input id="addShares" class="inp mono" name="shares" type="number" step="0.01" required></div>
+        <div class="field"><label for="addEntry">成本价 ($)</label><input id="addEntry" class="inp mono" name="entryPrice" type="number" step="0.01" required></div>
+        <div class="field"><label for="addStop">硬止损 ($)</label><input id="addStop" class="inp mono" name="stopPrice" type="number" step="0.01" required></div>
       </div>
-      <div class="field" style="margin-top:10px;"><label>备注（可选）</label><input class="inp" name="note" placeholder="如 1/2已锁利，余仓保本"></div>
-      <div style="margin-top:12px;"><button class="btn" type="submit">保存持仓</button></div>
+      <div class="field" style="margin-top:10px;"><label for="addNote">备注（可选）</label><input id="addNote" class="inp" name="note" placeholder="如 1/2已锁利，余仓保本"></div>
+      <div style="margin-top:10px;"><button class="btn" type="submit">保存持仓</button></div>
     </form>
   </div>
 </details>
 
 <details id="foldImportTos" class="fold-card">
   <summary>
-    <span class="fold-left"><span class="fold-arrow">▶</span> 📥 一键导入 thinkorswim Account Statement CSV</span>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 一键导入 thinkorswim Account Statement CSV</span>
     <span class="hint">自动同步持仓、净值与止损单</span>
   </summary>
   <div class="fold-body">
-    <p class="subtitle" style="margin-bottom:12px;">在 ToS 中 <code>Monitor → Account Statement → Export to file</code>，上传后自动合并同步持仓、净值与活跃止损单。</p>
+    <p class="subtitle" style="margin-bottom:10px;">在 ToS 中 <code class="tos-code">Monitor -> Account Statement -> Export to file</code>，上传后自动合并同步持仓、净值与活跃止损单。</p>
     <form method="post" action="/positions/import-tos" enctype="multipart/form-data">
-      <input class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:12px;">
+      <label class="sr-only" for="tosCsvFile">选择 thinkorswim CSV 文件</label>
+      <input id="tosCsvFile" class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:10px;padding-top:4px;">
       <button class="btn" type="submit">上传并同步 ToS CSV</button>
     </form>
   </div>
@@ -156,18 +163,18 @@
 
 <details id="foldRiskCfg" class="fold-card">
   <summary>
-    <span class="fold-left"><span class="fold-arrow">▶</span> ⚙️ 账户风控阀门参数</span>
-    <span class="hint">净值 {{ cfg.accountEquity|money }} · Open Heat {{ cfg.maxOpenHeatPct or 3.0 }}% · 单题材 {{ cfg.maxThemeHeatPct or 1.5 }}% · 单笔 {{ cfg.defaultRiskPct or 0.85 }}%</span>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 账户风控阀门参数</span>
+    <span class="hint mono">净值 {{ cfg.accountEquity|money }} · Open Heat {{ cfg.maxOpenHeatPct or 3.0 }}% · 单题材 {{ cfg.maxThemeHeatPct or 1.5 }}% · 单笔 {{ cfg.defaultRiskPct or 0.85 }}%</span>
   </summary>
   <div class="fold-body">
     <form method="post" action="/positions/config">
       <div class="form-grid">
-        <div class="field"><label>账户净值 ($)</label><input class="inp" name="accountEquity" type="number" step="100" value="{{ cfg.accountEquity or 100000 }}"></div>
-        <div class="field"><label>单笔默认风险 (%)</label><input class="inp" name="defaultRiskPct" type="number" step="0.05" value="{{ cfg.defaultRiskPct or 0.85 }}"></div>
-        <div class="field"><label>最大 Open Heat (%)</label><input class="inp" name="maxOpenHeatPct" type="number" step="0.1" value="{{ cfg.maxOpenHeatPct or 3.0 }}"></div>
-        <div class="field"><label>单题材在险上限 (%)</label><input class="inp" name="maxThemeHeatPct" type="number" step="0.1" value="{{ cfg.maxThemeHeatPct or 1.5 }}"></div>
-        <div class="field"><label>单股上限 (%)</label><input class="inp" name="maxSinglePosPct" type="number" step="1" value="{{ cfg.maxSinglePosPct or 30.0 }}"></div>
-        <div class="field"><label>减半推保本倍数 (R)</label><input class="inp" name="lockProfitR" type="number" step="0.1" value="{{ cfg.lockProfitR or 2.0 }}"></div>
+        <div class="field"><label for="cfgEq">账户净值 ($)</label><input id="cfgEq" class="inp mono" name="accountEquity" type="number" step="100" value="{{ cfg.accountEquity or 100000 }}"></div>
+        <div class="field"><label for="cfgRisk">单笔默认风险 (%)</label><input id="cfgRisk" class="inp mono" name="defaultRiskPct" type="number" step="0.05" value="{{ cfg.defaultRiskPct or 0.85 }}"></div>
+        <div class="field"><label for="cfgHeat">最大 Open Heat (%)</label><input id="cfgHeat" class="inp mono" name="maxOpenHeatPct" type="number" step="0.1" value="{{ cfg.maxOpenHeatPct or 3.0 }}"></div>
+        <div class="field"><label for="cfgTheme">单题材在险上限 (%)</label><input id="cfgTheme" class="inp mono" name="maxThemeHeatPct" type="number" step="0.1" value="{{ cfg.maxThemeHeatPct or 1.5 }}"></div>
+        <div class="field"><label for="cfgSingle">单股上限 (%)</label><input id="cfgSingle" class="inp mono" name="maxSinglePosPct" type="number" step="1" value="{{ cfg.maxSinglePosPct or 30.0 }}"></div>
+        <div class="field"><label for="cfgLockR">减半推保本倍数 (R)</label><input id="cfgLockR" class="inp mono" name="lockProfitR" type="number" step="0.1" value="{{ cfg.lockProfitR or 2.0 }}"></div>
         <div><button class="btn" type="submit">保存风控配置</button></div>
       </div>
     </form>
@@ -178,61 +185,70 @@
 <div id="tab-journal" class="tab-pane {% if active_tab == 'journal' %}active{% endif %}">
 {% set st = journal.stats if journal else none %}
 {% if st %}
-<div class="stats-grid">
-  <div class="stat-card"><div class="stat-label">合并完整交易 / 胜率</div><div class="stat-val">{{ st.total_trades }} 笔 · <span class="{{ 'pos' if st.win_rate >= 50 else 'warn' }}">{{ st.win_rate }}%</span></div><div class="stat-meta">原始成交批次 {{ st.total_lots }} 条</div></div>
-  <div class="stat-card"><div class="stat-label">总净盈亏 / 盈亏因子</div><div class="stat-val {{ 'pos' if st.total_pnl >= 0 else 'neg' }}">{{ st.total_pnl|money }}</div><div class="stat-meta">PF {{ st.profit_factor }} · 最大回撤 {{ st.max_dd_pct }}%</div></div>
-  <div class="stat-card"><div class="stat-label">单笔期望值 (Expectancy)</div><div class="stat-val">{{ st.expectancy_r|rval }}</div><div class="stat-meta">均赢 +{{ st.avg_win_r }}R / 均亏 {{ st.avg_loss_r }}R</div></div>
-  <div class="stat-card"><div class="stat-label">+2R Free-Roll 转化率</div><div class="stat-val pos">{{ st.free_roll_rate }}%</div><div class="stat-meta">平均持仓 {{ st.avg_hold_days }} 天</div></div>
+<div class="kpi-strip">
+  <div class="kpi-cell"><div class="kpi-label">合并完整交易 / 胜率</div><div class="kpi-val">{{ st.total_trades }} 笔 · <span class="{{ 'pos' if st.win_rate >= 50 else 'warn' }}">{{ st.win_rate }}%</span></div><div class="kpi-meta">原始成交批次 {{ st.total_lots }} 条</div></div>
+  <div class="kpi-cell"><div class="kpi-label">总净盈亏 / 盈亏因子</div><div class="kpi-val {{ 'pos' if st.total_pnl >= 0 else 'neg' }}">{{ st.total_pnl|money }}</div><div class="kpi-meta">PF {{ st.profit_factor }} · 最大回撤 {{ st.max_dd_pct }}%</div></div>
+  <div class="kpi-cell"><div class="kpi-label">单笔期望值 (Expectancy)</div><div class="kpi-val">{{ st.expectancy_r|rval }}</div><div class="kpi-meta">均赢 +{{ st.avg_win_r }}R / 均亏 {{ st.avg_loss_r }}R</div></div>
+  <div class="kpi-cell"><div class="kpi-label">+2R Free-Roll 转化率</div><div class="kpi-val pos">{{ st.free_roll_rate }}%</div><div class="kpi-meta">平均持仓 {{ st.avg_hold_days }} 天</div></div>
 </div>
 
-<div class="grid-2" style="margin-bottom:16px;">
-  <section class="card" style="margin-bottom:0;">
-    <h2>累计净值与回撤曲线<span class="hint">连赢 {{ journal_analytics.streaks.maxWin }} / 连亏 {{ journal_analytics.streaks.maxLoss }}</span></h2>
-    <div id="eqCurveBox" style="min-height:190px;"></div>
+<div class="grid-2" style="margin-bottom:var(--space-5);">
+  <section class="panel" style="margin-bottom:0;">
+    <div class="panel-head">
+      <h2>累计净值与回撤曲线</h2>
+      <span class="hint mono">连赢 {{ journal_analytics.streaks.maxWin }} / 连亏 {{ journal_analytics.streaks.maxLoss }}</span>
+    </div>
+    <div id="eqCurveBox" style="min-height:210px;"></div>
   </section>
-  <section class="card" style="margin-bottom:0;">
-    <h2>R 倍数盈亏分布<span class="hint">最优 {{ journal_analytics.bestR|rval }} / 最差 {{ journal_analytics.worstR|rval }}</span></h2>
-    <div id="rHistBox" style="min-height:190px;"></div>
+  <section class="panel" style="margin-bottom:0;">
+    <div class="panel-head">
+      <h2>R 倍数盈亏分布</h2>
+      <span class="hint mono">最优 {{ journal_analytics.bestR|rval }} / 最差 {{ journal_analytics.worstR|rval }}</span>
+    </div>
+    <div id="rHistBox" style="min-height:210px;"></div>
   </section>
 </div>
 
 <div class="grid-2">
-  <section class="card">
-    <h2>按交易形态归因</h2>
+  <section class="panel">
+    <div class="panel-head"><h2>按交易形态归因</h2></div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>形态</th><th>笔数</th><th>胜率</th><th>均 R</th><th>净盈亏</th></tr></thead>
-      <tbody>{% for g in journal.by_setup %}<tr><td><b>{{ g.key }}</b></td><td>{{ g.count }}</td><td>{{ g.win_rate }}%</td><td>{{ g.avg_r|rval }}</td><td>{{ g.pnl|money }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th>形态</th><th class="num">笔数</th><th class="num">胜率</th><th class="num">均 R</th><th class="num">净盈亏</th></tr></thead>
+      <tbody>{% for g in journal.by_setup %}<tr><td><b>{{ g.key }}</b></td><td class="num">{{ g.count }}</td><td class="num">{{ g.win_rate }}%</td><td class="num">{{ g.avg_r|rval }}</td><td class="num">{{ g.pnl|money }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
-  <section class="card">
-    <h2>按大盘红绿灯归因</h2>
+  <section class="panel">
+    <div class="panel-head"><h2>按大盘红绿灯归因</h2></div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>大盘环境</th><th>笔数</th><th>胜率</th><th>均 R</th><th>净盈亏</th></tr></thead>
-      <tbody>{% for g in journal.by_regime %}<tr><td><b>{{ g.key }}</b></td><td>{{ g.count }}</td><td>{{ g.win_rate }}%</td><td>{{ g.avg_r|rval }}</td><td>{{ g.pnl|money }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th>大盘环境</th><th class="num">笔数</th><th class="num">胜率</th><th class="num">均 R</th><th class="num">净盈亏</th></tr></thead>
+      <tbody>{% for g in journal.by_regime %}<tr><td><b>{{ g.key }}</b></td><td class="num">{{ g.count }}</td><td class="num">{{ g.win_rate }}%</td><td class="num">{{ g.avg_r|rval }}</td><td class="num">{{ g.pnl|money }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
 </div>
 {% endif %}
 
-<section class="card">
-  <h2>合并波段成交明细<span class="hint">自动合并同一交易ID的多批次分批止盈</span></h2>
+<section class="panel">
+  <div class="panel-head">
+    <h2>合并波段成交明细</h2>
+    <span class="hint">自动合并同一交易ID的多批次分批止盈</span>
+  </div>
   <div class="tbl-wrap"><table>
-    <thead><tr><th>交易ID</th><th>代码</th><th>形态 / 大盘</th><th>入场 → 离场</th><th>批次 / 股数</th><th>净盈亏</th><th>实现 R</th><th>Free-Roll</th><th>操作</th></tr></thead>
+    <thead><tr><th>交易ID</th><th>代码</th><th>形态 / 大盘</th><th>入场 -> 离场</th><th class="num">批次 / 股数</th><th class="num">净盈亏</th><th class="num">实现 R</th><th>Free-Roll</th><th>操作</th></tr></thead>
     <tbody>
       {% for t in journal.trades if journal %}
       <tr>
-        <td>{{ t.trade_id }}</td>
-        <td><span class="ticker" data-sym="{{ t.symbol }}">{{ t.symbol }}</span></td>
-        <td><span class="tag">{{ t.setup_type }}</span> <span class="badge badge-gray">{{ t.market_regime }}</span></td>
-        <td>{{ t.entry_date }} → {{ t.exit_date }} <span class="sub-line">({{ t.hold_days }}d)</span></td>
-        <td>{{ t.lots }} 批 / {{ t.shares }} 股</td>
-        <td class="{{ 'pos' if t.pnl >= 0 else 'neg' }}">{{ t.pnl|money }}</td>
-        <td>{{ t.r_mult|rval }}</td>
-        <td>{% if t.free_roll %}<span class="badge badge-green">🟢 已推保本</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="mono">{{ t.trade_id }}</td>
+        <td><button type="button" class="ticker" data-sym="{{ t.symbol }}">{{ t.symbol }}</button></td>
+        <td><span class="tag">{{ t.setup_type }}</span> <span class="tag tag-neutral">{{ t.market_regime }}</span></td>
+        <td class="mono">{{ t.entry_date }} -> {{ t.exit_date }} <span class="sub-line" style="display:inline;">({{ t.hold_days }}d)</span></td>
+        <td class="num">{{ t.lots }} 批 / {{ t.shares }} 股</td>
+        <td class="num {{ 'pos' if t.pnl >= 0 else 'neg' }}">{{ t.pnl|money }}</td>
+        <td class="num">{{ t.r_mult|rval }}</td>
+        <td>{% if t.free_roll %}<span class="tag tag-up">已推保本</span>{% else %}<span class="muted">--</span>{% endif %}</td>
         <td>
           <form method="post" action="/journal/delete" style="display:inline;">
             <input type="hidden" name="trade_id" value="{{ t.trade_id }}">
-            <button class="btn btn-danger" type="submit" style="padding:2px 8px;font-size:11px;">删除</button>
+            <button class="btn btn-danger btn-xs" type="submit">删除</button>
           </form>
         </td>
       </tr>
@@ -245,37 +261,38 @@
 
 <details id="foldAddJournal" class="fold-card">
   <summary>
-    <span class="fold-left"><span class="fold-arrow">▶</span> ➕ 快速记一笔成交批次</span>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 快速记一笔成交批次</span>
     <span class="hint">点击展开或由持仓页「平仓记账」自动填充</span>
   </summary>
   <div class="fold-body">
     <form id="journalAddForm" method="post" action="/journal/add">
       <div class="form-grid">
-        <div class="field"><label>交易ID (分批共用)</label><input class="inp" name="trade_id" placeholder="T2026-001" required></div>
-        <div class="field"><label>代码</label><input class="inp" name="symbol" placeholder="NVDA" required></div>
-        <div class="field"><label>入场日</label><input class="inp" name="entry_date" type="date" required></div>
-        <div class="field"><label>离场日</label><input class="inp" name="exit_date" type="date" required></div>
-        <div class="field"><label>股数</label><input class="inp" name="shares" type="number" step="0.01" required></div>
-        <div class="field"><label>入场价</label><input class="inp" name="entry_price" type="number" step="0.01" required></div>
-        <div class="field"><label>初始止损</label><input class="inp" name="initial_stop" type="number" step="0.01" required></div>
-        <div class="field"><label>离场价</label><input class="inp" name="exit_price" type="number" step="0.01" required></div>
-        <div class="field"><label>形态</label><input class="inp" name="setup_type" value="WedgePop"></div>
-        <div class="field"><label>大盘</label><select class="sel" name="market_regime"><option>GREEN</option><option>YELLOW</option><option>RED</option></select></div>
+        <div class="field"><label for="jTid">交易ID (分批共用)</label><input id="jTid" class="inp mono" name="trade_id" placeholder="T2026-001" required></div>
+        <div class="field"><label for="jSym">代码</label><input id="jSym" class="inp mono" name="symbol" placeholder="NVDA" required></div>
+        <div class="field"><label for="jEntryDate">入场日</label><input id="jEntryDate" class="inp mono" name="entry_date" type="date" required></div>
+        <div class="field"><label for="jExitDate">离场日</label><input id="jExitDate" class="inp mono" name="exit_date" type="date" required></div>
+        <div class="field"><label for="jShares">股数</label><input id="jShares" class="inp mono" name="shares" type="number" step="0.01" required></div>
+        <div class="field"><label for="jEntryPx">入场价</label><input id="jEntryPx" class="inp mono" name="entry_price" type="number" step="0.01" required></div>
+        <div class="field"><label for="jInitStop">初始止损</label><input id="jInitStop" class="inp mono" name="initial_stop" type="number" step="0.01" required></div>
+        <div class="field"><label for="jExitPx">离场价</label><input id="jExitPx" class="inp mono" name="exit_price" type="number" step="0.01" required></div>
+        <div class="field"><label for="jSetup">形态</label><input id="jSetup" class="inp" name="setup_type" value="WedgePop"></div>
+        <div class="field"><label for="jRegime">大盘</label><select id="jRegime" class="sel" name="market_regime"><option>GREEN</option><option>YELLOW</option><option>RED</option></select></div>
       </div>
-      <div style="margin-top:12px;"><button class="btn" type="submit">保存成交记录</button></div>
+      <div style="margin-top:10px;"><button class="btn" type="submit">保存成交记录</button></div>
     </form>
   </div>
 </details>
 
 <details id="foldImportJournal" class="fold-card">
   <summary>
-    <span class="fold-left"><span class="fold-arrow">▶</span> 📥 批量导入交易日志 CSV</span>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 批量导入交易日志 CSV</span>
     <span class="hint">支持多批次交易流水 CSV</span>
   </summary>
   <div class="fold-body">
-    <p class="subtitle" style="margin-bottom:12px;">支持导入包含 <code>trade_id, symbol, entry_date, exit_date, shares, entry_price, initial_stop, exit_price</code> 等标准字段的多批次交易流水 CSV。</p>
+    <p class="subtitle" style="margin-bottom:10px;">支持导入包含 <code class="tos-code">trade_id, symbol, entry_date, exit_date, shares, entry_price, initial_stop, exit_price</code> 等标准字段的多批次交易流水 CSV。</p>
     <form method="post" action="/journal/import-csv" enctype="multipart/form-data">
-      <input class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:12px;">
+      <label class="sr-only" for="jCsvFile">选择交易日志 CSV 文件</label>
+      <input id="jCsvFile" class="inp" type="file" name="file" accept=".csv,text/csv" required style="width:100%;margin-bottom:10px;padding-top:4px;">
       <button class="btn" type="submit">上传并导入 CSV</button>
     </form>
   </div>
@@ -287,7 +304,9 @@
 <script>
 function switchDeskTab(tab) {
   document.querySelectorAll('.tab-btn').forEach(function(b){
-    b.classList.toggle('active', b.dataset.tab === tab);
+    var on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   document.querySelectorAll('.tab-pane').forEach(function(p){
     p.classList.toggle('active', p.id === 'tab-' + tab);
@@ -350,7 +369,7 @@ function evalPositionsLive(force) {
     .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
     .then(function(res){
       if (!res.ok) {
-        window.usstockToast('拉取持仓实时行情失败：' + (res.j && res.j.error ? res.j.error : '服务暂不可用'));
+        window.usstockToast('拉取持仓实时行情失败：' + (res.j && res.j.error ? res.j.error : '服务暂不可用'), true);
         return;
       }
       var d = res.j || {};
@@ -360,18 +379,18 @@ function evalPositionsLive(force) {
         var cell = tr.querySelector('.pos-live-cell');
         var rCls = p.unrealizedR >= 0 ? 'pos' : 'neg';
         var esc = window.usstockEsc || function(s){ return String(s || ''); };
-        cell.innerHTML = '<b>$' + Number(p.close).toFixed(2) + '</b> (<span class="' + rCls + '">' + (p.unrealizedR >= 0 ? '+' : '') + Number(p.unrealizedR).toFixed(2) + 'R</span>) · <b>' + esc(p.verdictLabel) + '</b>'
+        cell.innerHTML = '<b class="mono">$' + Number(p.close).toFixed(2) + '</b> (<span class="' + rCls + ' mono">' + (p.unrealizedR >= 0 ? '+' : '') + Number(p.unrealizedR).toFixed(2) + 'R</span>) · <b>' + esc(p.verdictLabel) + '</b>'
           + '<div class="sub-line">' + esc(p.reason) + '</div>'
           + '<div style="margin-top:4px;"><code class="tos-code">' + esc(p.tosOrder) + '</code> '
-          + '<button class="copy-btn" type="button" data-clip="' + esc(p.tosOrder) + '">📋 复制ToS</button></div>';
+          + '<button class="copy-btn" type="button" data-clip="' + esc(p.tosOrder) + '">复制 ToS</button></div>';
       });
     })
     .catch(function(){
-      window.usstockToast('拉取持仓实时行情失败，请稍后重试');
+      window.usstockToast('拉取持仓实时行情失败，请稍后重试', true);
     })
     .finally(function(){
       btn.disabled = false;
-      btn.textContent = '🔄 拉取行情 & 重算 Free-Roll 裁决';
+      btn.textContent = '拉取行情并重算 Free-Roll 裁决';
     });
 }
 </script>

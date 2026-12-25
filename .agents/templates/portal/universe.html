@@ -3,17 +3,20 @@
 <header class="page-head">
   <div>
     <h1>护城河高弹性活跃 Top 100 股票池</h1>
-    <div class="subtitle">更新于 {{ meta.updated_at or "—" }} · 门槛：Price ≥ ${{ meta.min_price or 20 }} · ADR20% ≥ {{ meta.min_adr_pct or 2.2 }}% · 20日均成交额 ≥ ${{ meta.min_dollar_vol_m or 80 }}M</div>
+    <div class="subtitle">更新于 {{ meta.updated_at or "--" }} · 门槛: Price &ge; ${{ meta.min_price or 20 }} · ADR20% &ge; {{ meta.min_adr_pct or 2.2 }}% · 20日均成交额 &ge; ${{ meta.min_dollar_vol_m or 80 }}M</div>
   </div>
   <div class="hdr-right">
+    <label class="sr-only" for="uniSearch">搜索代码、行业或题材</label>
     <input id="uniSearch" class="inp" placeholder="搜索代码 / 行业 / 题材..." oninput="filterUniverse()">
-    <button id="chipHighAdr" class="btn btn-alt btn-xs" type="button" onclick="toggleUniChip('adr')">ADR≥4%</button>
-    <button id="chipPinned" class="btn btn-alt btn-xs" type="button" onclick="toggleUniChip('pinned')">★ 自选</button>
+    <button id="chipHighAdr" class="btn btn-alt" type="button" onclick="toggleUniChip('adr')">ADR &ge; 4%</button>
+    <button id="chipPinned" class="btn btn-alt" type="button" onclick="toggleUniChip('pinned')">自选</button>
+    <label class="sr-only" for="uniTier">筛选壁垒梯队</label>
     <select id="uniTier" class="sel" onchange="filterUniverse()">
       <option value="">全部壁垒梯队</option>
-      <option value="CORE_MOAT">🏰 核心壁垒</option>
-      <option value="EMERGING_MOAT">🚀 成长新贵</option>
+      <option value="CORE_MOAT">核心壁垒</option>
+      <option value="EMERGING_MOAT">成长新贵</option>
     </select>
+    <label class="sr-only" for="uniTheme">筛选所属主线</label>
     <select id="uniTheme" class="sel" onchange="filterUniverse()">
       <option value="">全部主线 ({{ theme_names|length }})</option>
       {% for tn in theme_names %}<option value="{{ tn }}">{{ tn }}</option>{% endfor %}
@@ -21,29 +24,46 @@
   </div>
 </header>
 
-<section class="card">
-  <h2><span>活跃池明细（共 <span id="uniCount">{{ stocks|length }}</span> 只）</span></h2>
+<section class="panel">
+  <div class="panel-head">
+    <h2>活跃池明细（共 <span id="uniCount" class="mono">{{ stocks|length }}</span> 只）</h2>
+    <span class="hint">点击表头可排序，双击代码打开 K 线与算仓抽屉</span>
+  </div>
   <div class="tbl-wrap">
     <table id="uniTable">
-      <thead><tr><th>★</th><th>#</th><th>代码</th><th>壁垒梯队</th><th>所属主线</th><th style="cursor:pointer;" onclick="sortUni('close',this)">现价 ↕</th><th style="cursor:pointer;" onclick="sortUni('adr',this)">ADR20% ↕</th><th style="cursor:pointer;" onclick="sortUni('dvol',this)">20日均额($M) ↕</th><th style="cursor:pointer;" onclick="sortUni('p20',this)">20D 涨跌 ↕</th><th style="cursor:pointer;" onclick="sortUni('rs',this)">RS Rating ↕</th><th style="cursor:pointer;" onclick="sortUni('score',this)">综合分 ↕</th></tr></thead>
+      <thead>
+        <tr>
+          <th>自选</th>
+          <th class="num">#</th>
+          <th>代码</th>
+          <th>壁垒梯队</th>
+          <th>所属主线</th>
+          <th class="num"><button type="button" class="sort-btn" onclick="sortUni('close',this)">现价</button></th>
+          <th class="num"><button type="button" class="sort-btn" onclick="sortUni('adr',this)">ADR20%</button></th>
+          <th class="num"><button type="button" class="sort-btn" onclick="sortUni('dvol',this)">20日均额($M)</button></th>
+          <th class="num"><button type="button" class="sort-btn" onclick="sortUni('p20',this)">20D 涨跌</button></th>
+          <th class="num"><button type="button" class="sort-btn" onclick="sortUni('rs',this)">RS Rating</button></th>
+          <th class="num"><button type="button" class="sort-btn is-sorted" onclick="sortUni('score',this)">综合分</button></th>
+        </tr>
+      </thead>
       <tbody>
         {% for s in stocks %}
         <tr data-sym="{{ s.symbol }}" data-tier="{{ s.moat_tier }}" data-themes="{{ s.themes|join('|') }}" data-sector="{{ s.sector or '' }}" data-pinned="{{ '1' if s.pinned else '0' }}" data-close="{{ s.close or 0 }}" data-adr="{{ s.adr20_pct or 0 }}" data-dvol="{{ s.dollar_vol20_m or 0 }}" data-p20="{{ s.pct_20d or 0 }}" data-rs="{{ s.rsRating or 50 }}" data-score="{{ s.rank_score or 0 }}">
-          <td><button class="star-btn {% if s.pinned %}pinned{% endif %}" type="button" onclick="toggleUniStar('{{ s.symbol }}',this)">★</button></td>
-          <td class="muted">{{ loop.index }}</td>
-          <td><span class="ticker" data-sym="{{ s.symbol }}">{{ s.symbol }}</span><div class="sub-line">{{ s.sector or "" }}</div></td>
+          <td><button class="star-btn {% if s.pinned %}pinned{% endif %}" type="button" aria-label="切换 {{ s.symbol }} 自选" aria-pressed="{{ 'true' if s.pinned else 'false' }}" onclick="toggleUniStar('{{ s.symbol }}',this)">★</button></td>
+          <td class="num muted">{{ loop.index }}</td>
+          <td><button type="button" class="ticker" data-sym="{{ s.symbol }}">{{ s.symbol }}</button><div class="sub-line">{{ s.sector or "" }}</div></td>
           <td>
-            {% if s.moat_tier == 'CORE_MOAT' %}<span class="badge badge-blue">🏰 核心壁垒</span>
-            {% elif s.moat_tier == 'EMERGING_MOAT' %}<span class="badge badge-purple">🚀 成长新贵</span>
-            {% else %}<span class="badge badge-gray">{{ s.moat_tier }}</span>{% endif %}
+            {% if s.moat_tier == 'CORE_MOAT' %}<span class="tag tag-accent">核心壁垒</span>
+            {% elif s.moat_tier == 'EMERGING_MOAT' %}<span class="tag tag-neutral">成长新贵</span>
+            {% else %}<span class="tag">{{ s.moat_tier }}</span>{% endif %}
           </td>
-          <td class="wrap">{% for t in s.themes %}<span class="tag">{{ t }}</span>{% else %}<span class="muted">—</span>{% endfor %}</td>
-          <td><b>${{ "%.2f"|format(s.close) }}</b></td>
-          <td><b>{{ "%.2f"|format(s.adr20_pct) }}%</b></td>
-          <td>${{ "%.0f"|format(s.dollar_vol20_m) }}M</td>
-          <td>{{ s.pct_20d|pct }}</td>
-          <td><span class="rs-pill {% if (s.rsRating or 0) >= 80 %}rs-hi{% elif (s.rsRating or 0) >= 50 %}rs-mid{% else %}rs-lo{% endif %}">{{ s.rsRating or 50 }}</span><span class="sub-line" style="margin-left:4px;">{{ s.rs_20d|pct }}</span></td>
-          <td>{{ "%.1f"|format(s.rank_score) }}</td>
+          <td class="wrap">{% for t in s.themes %}<span class="tag">{{ t }}</span>{% else %}<span class="muted">--</span>{% endfor %}</td>
+          <td class="num">${{ "%.2f"|format(s.close) }}</td>
+          <td class="num">{{ "%.2f"|format(s.adr20_pct) }}%</td>
+          <td class="num">${{ "%.0f"|format(s.dollar_vol20_m) }}M</td>
+          <td class="num">{{ s.pct_20d|pct }}</td>
+          <td class="num"><span class="rs-pill {% if (s.rsRating or 0) >= 80 %}rs-hi{% elif (s.rsRating or 0) >= 50 %}rs-mid{% else %}rs-lo{% endif %}">{{ s.rsRating or 50 }}</span> <span class="sub-line mono" style="display:inline;">{{ s.rs_20d|pct }}</span></td>
+          <td class="num">{{ "%.1f"|format(s.rank_score) }}</td>
         </tr>
         {% else %}
         <tr><td colspan="11" class="muted">暂无股票池数据</td></tr>
@@ -61,7 +81,7 @@ var sortState = { key: 'score', asc: false };
 function toggleUniChip(k) {
   chipState[k] = !chipState[k];
   var btn = document.getElementById(k === 'adr' ? 'chipHighAdr' : 'chipPinned');
-  if (btn) btn.style.borderColor = chipState[k] ? 'var(--blue)' : '';
+  if (btn) btn.classList.toggle('is-on', chipState[k]);
   filterUniverse();
 }
 function toggleUniStar(sym, btn) {
@@ -71,14 +91,17 @@ function toggleUniStar(sym, btn) {
     .then(function(r){ return r.json(); })
     .then(function(d){
       btn.classList.toggle('pinned', !!d.pinned);
+      btn.setAttribute('aria-pressed', d.pinned ? 'true' : 'false');
       var tr = btn.closest('tr');
       if (tr) tr.dataset.pinned = d.pinned ? '1' : '0';
-      if (window.usstockToast) usstockToast(d.pinned ? ('★ 已加入自选 ' + sym) : ('已取消自选 ' + sym));
-    }).catch(function(){});
+      if (window.usstockToast) usstockToast(d.pinned ? ('已加入自选 ' + sym) : ('已取消自选 ' + sym));
+    }).catch(function(){ if (window.usstockToast) usstockToast('自选状态更新失败', true); });
 }
-function sortUni(key) {
+function sortUni(key, btn) {
   sortState.asc = (sortState.key === key) ? !sortState.asc : false;
   sortState.key = key;
+  document.querySelectorAll('#uniTable .sort-btn').forEach(function(b){ b.classList.remove('is-sorted'); });
+  if (btn) btn.classList.add('is-sorted');
   var tbody = document.querySelector('#uniTable tbody');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-sym]'));
   rows.sort(function(a, b){

@@ -11,6 +11,7 @@
 | 周复盘 | `data/weekly/YYYY-MM-DD.json` | Web Portal `/weekly` |
 | 持仓 / 实盘账本 / 密钥 | `data/positions.json`、`data/journal/trades.json`、`data/secrets.json` | Web Portal `/positions`、`/journal`、`/settings` |
 | 股票池 / 回测 / 作业审计 | `data/active_top100.json`、`data/backtest/history.json`、`data/usstock.db` | Web Portal `/universe`、`/backtest`、`/health` |
+| UI 视觉与交互规范 | `DESIGN.md`、`src/usstock/portal/ui_tokens.py`、`src/usstock/portal/styles.py` | 全站 Portal 模板与 `charts.js` |
 
 ## 2. 目录职责
 
@@ -39,3 +40,4 @@ tests/                  # 单元测试 + Portal 集成测试 + tests/fixtures/
 2. **持仓优先 & 策略风控阀门**：`CLASSIC_MOAT` 模式严格遵守双阀门锁仓（大盘 `RED` 或 `Open Heat ≥ 3.0%` 时严禁推荐新开有风险多头仓位）；`BURST` 模式（默认 `SNIPER_EP` / `SNAPBACK_BURST`）允许在 `RED` 大盘下执行独立爆发狙击（`allowRegimeRed: true`），但仍受单策略 `maxOpenHeatPct` 与 `maxSlots` 槽位上限约束（且跳过常规财报/题材锁过滤）。
 3. **单一业务层**：所有逻辑写入 `src/usstock/`，`scripts/` 只保留薄 CLI 入口；遵守 `_eng_guard.py` 零豁免门禁。
 4. **VPS 同步**：本地完成日复盘 JSON 归档并过门禁后，运行 `bash deploy/deploy-vps.sh --host 23.94.70.80 --sync-data`（默认保护线上 `positions.json` / `secrets.json` / `trades.json` 不被覆盖）。
+5. **UI 视觉固化**：任何前端模板或样式改动必须先读根目录 `DESIGN.md`，严禁修改核心 OKX 极黑 Token 语义，严禁引入 `backdrop-filter`、装饰 emoji 或 `thead th` `position: sticky`。

@@ -1,81 +1,80 @@
 {% extends "portal/base.html" %}
 {% block head_extra %}
 <style>
-.battle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; margin-bottom: 18px; }
-.pick-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px; display: flex; flex-direction: column; gap: 10px; }
-.pick-card.state-TRIGGERED { border-color: var(--green); box-shadow: 0 0 0 1px rgba(34,197,94,0.35); }
-.pick-card.state-NEAR_TRIGGER { border-color: var(--amber); }
-.pick-card.state-CHASING_VOID, .pick-card.state-INVALIDATED { border-color: rgba(239,68,68,0.5); opacity: 0.85; }
-.pick-card.state-FILLED { border-color: rgba(56,189,248,0.6); }
-.pick-card.state-SKIPPED { opacity: 0.6; }
-.pick-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.slot-pill { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-right: 6px; }
-.slot-PRIMARY { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(56,189,248,0.4); }
-.slot-BACKUP { background: var(--panel2); color: var(--muted); border: 1px solid var(--border); }
-.price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: var(--panel2); border-radius: 8px; padding: 9px 10px; font-size: 12px; }
-.price-cell .lbl { color: var(--muted); font-size: 11px; display: block; }
-.price-cell .val { font-weight: 700; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.oco-box { display: flex; flex-direction: column; gap: 6px; }
-.oco-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 11.5px; }
-.oco-row code { color: #e2e8f0; overflow-x: auto; white-space: nowrap; }
-.action-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; border-top: 1px solid var(--border); }
-.fill-form { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: none; flex-direction: column; gap: 8px; }
+.battle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--space-5); margin-bottom: var(--space-5); }
+.pick-panel { background: var(--bg-panel); border: 1px solid var(--line-default); border-radius: var(--radius-panel); display: flex; flex-direction: column; }
+.pick-panel.state-TRIGGERED { border-left: 2px solid var(--up); }
+.pick-panel.state-NEAR_TRIGGER { border-left: 2px solid var(--warn); }
+.pick-panel.state-CHASING_VOID, .pick-panel.state-INVALIDATED { border-left: 2px solid var(--down); opacity: 0.85; }
+.pick-panel.state-FILLED { border-left: 2px solid var(--accent); }
+.pick-panel.state-SKIPPED { opacity: 0.65; }
+.pick-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); }
+.pick-sec { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); }
+.pick-sec:last-child { border-bottom: 0; }
+.price-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3) var(--space-4); font-size: var(--fs-body); }
+.price-cell .lbl { color: var(--text-secondary); font-size: var(--fs-meta); display: block; }
+.price-cell .val { font-weight: 600; font-size: 13px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.oco-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 4px 0; border-bottom: 1px solid var(--line-subtle); font-size: 11px; }
+.oco-row:last-child { border-bottom: 0; }
+.oco-row code { font-family: var(--font-num); color: var(--text-primary); overflow-x: auto; white-space: nowrap; }
+.fill-form { background: var(--bg-canvas); border-top: 1px solid var(--line-subtle); padding: var(--space-4) var(--space-5); display: none; flex-direction: column; gap: var(--space-4); }
 .fill-form.open { display: flex; }
-.fill-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.fill-inputs label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
-.flash-bar { background: var(--blue-bg); border: 1px solid rgba(56,189,248,0.4); color: var(--blue); border-radius: 10px; padding: 9px 13px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
-.alert-banner { background: var(--red-bg); border: 1px solid rgba(239,68,68,0.45); color: var(--red); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
-.alert-banner li { margin-left: 16px; margin-top: 3px; }
-.strat-card { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; transition: border-color .15s ease, background .15s ease; }
-.strat-card.is-selected { background: var(--blue-bg); border-color: var(--blue); }
-.strat-card.has-picks:not(.is-selected) { border-color: rgba(34,197,94,0.45); }
-.strat-link { text-decoration: none; color: var(--text); display: block; }
-.strat-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 11px; }
-.strat-all-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px solid var(--border); background: var(--panel2); color: var(--text); }
-.strat-all-btn.is-selected { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
+.fill-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+.fill-inputs label { font-size: var(--fs-meta); color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+.strat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.strat-cell { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: var(--space-4) var(--space-5); border-right: 1px solid var(--line-subtle); border-bottom: 1px solid var(--line-subtle); transition: background-color 120ms ease-out; }
+.strat-cell:hover { background: var(--bg-hover); }
+.strat-cell.is-selected { background: var(--bg-selected); box-shadow: inset 2px 0 0 var(--accent); }
+.strat-link { text-decoration: none; color: var(--text-primary); display: block; }
+.strat-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line-subtle); font-size: var(--fs-meta); }
+@media (max-width: 640px) {
+  .price-strip, .fill-inputs { grid-template-columns: 1fr 1fr; }
+}
 </style>
 {% endblock %}
 
 {% block content %}
 {% if flash %}
-<div class="flash-bar">{{ flash }}</div>
+<div class="callouts">
+  <div class="callout callout-success"><div class="callout-body">{{ flash }}</div></div>
+</div>
 {% endif %}
 
 {% set date_qs = ('date=' ~ selected_date ~ '&') if selected_date else '' %}
-<section class="card" style="padding:12px 14px;margin-bottom:14px;">
-  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-    <strong style="font-size:13.5px;">⚡ 多策略信号总览 <span class="hint">一次扫描预生成全部 3 套策略，点击卡片 0 延迟秒切，无需重算</span></strong>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-      <a class="strat-all-btn {% if view_mode == 'ALL' %}is-selected{% endif %}" href="/battle?{{ date_qs }}strategy=ALL">
-        📋 全部信号汇总 <span class="badge {% if total_signals > 0 %}badge-green{% else %}badge-amber{% endif %}">{{ total_signals }} 只</span>
+<section class="panel">
+  <div class="panel-head">
+    <h2>多策略信号总览 <span class="hint">一次扫描预生成全部 3 套策略，点击切换无需重算</span></h2>
+    <div class="btn-row">
+      <a class="btn btn-alt {% if view_mode == 'ALL' %}is-on{% endif %}" href="/battle?{{ date_qs }}strategy=ALL">
+        全部信号汇总 <span class="tag {% if total_signals > 0 %}tag-up{% else %}tag-warn{% endif %} mono" style="margin:0;">{{ total_signals }} 只</span>
       </a>
-      <span class="badge badge-blue">默认风控：{{ active_strategy.shortName }}</span>
+      <span class="tag tag-accent">默认风控: {{ active_strategy.shortName }}</span>
     </div>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;">
+  <div class="strat-strip">
     {% for sp in strategies %}
-    <div class="strat-card {% if sp.selected %}is-selected{% endif %} {% if sp.picksCount > 0 %}has-picks{% endif %}">
+    <div class="strat-cell {% if sp.selected %}is-selected{% endif %}">
       <a class="strat-link" href="/battle?{{ date_qs }}strategy={{ sp.id }}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <b style="font-size:13px;">{{ sp.name }}</b>
-          <span class="badge {% if sp.statusTone == 'green' %}badge-green{% elif sp.statusTone == 'red' %}badge-red{% else %}{% endif %}" {% if sp.statusTone == 'muted' %}style="background:var(--panel);color:var(--muted);"{% endif %}>{{ sp.statusLabel }}</span>
+          <span class="tag {% if sp.statusTone == 'green' %}tag-up{% elif sp.statusTone == 'red' %}tag-down{% else %}tag-neutral{% endif %}" style="margin:0;">{{ sp.statusLabel }}</span>
         </div>
         {% if sp.pickSymbols %}
-        <div class="sub-line" style="color:var(--green);margin-top:4px;font-weight:700;">今日候选：{{ sp.pickSymbols | join(' · ') }}</div>
+        <div class="sub-line pos" style="margin-top:4px;">今日候选: {{ sp.pickSymbols | join(' · ') }}</div>
         {% else %}
-        <div class="sub-line" style="color:var(--green);margin-top:2px;">{{ sp.badge }}</div>
+        <div class="sub-line" style="margin-top:3px;">{{ sp.badge }}</div>
         {% endif %}
-        <div class="sub-line" style="margin-top:3px;">{{ sp.description }}</div>
+        <div class="sub-line" style="margin-top:2px;">{{ sp.description }}</div>
       </a>
       <div class="strat-foot">
-        <span class="muted">{% if sp.selected %}👁️ 当前查看中{% else %}点击卡片秒切查看{% endif %}</span>
+        <span class="muted">{% if sp.selected %}当前查看中{% else %}点击切换查看{% endif %}</span>
         {% if sp.active %}
-        <span class="badge badge-blue" style="font-size:10.5px;">默认风控</span>
+        <span class="tag tag-accent" style="margin:0;">默认风控</span>
         {% else %}
         <form method="post" action="/positions/strategy" style="margin:0;">
           <input type="hidden" name="profile_id" value="{{ sp.id }}">
           <input type="hidden" name="next_url" value="/battle?{{ date_qs }}strategy={{ sp.id }}">
-          <button type="submit" style="background:none;border:1px solid var(--border);border-radius:6px;padding:2px 7px;font-size:11px;color:var(--muted);cursor:pointer;">设为默认风控</button>
+          <button type="submit" class="btn btn-alt btn-xs">设为默认风控</button>
         </form>
         {% endif %}
       </div>
@@ -86,7 +85,7 @@
 
 <header class="page-head">
   <div>
-    <h1>🎯 今日实盘作战台 <span class="hint">{% if view_mode == 'ALL' %}全部策略信号汇总 · 一次扫完不漏票{% else %}{{ doc.strategyName if doc else '' }} · 严格筛选 &lt; 5 只 · 盘中状态机{% endif %}</span></h1>
+    <h1>今日实盘作战台 <span class="hint">{% if view_mode == 'ALL' %}全部策略信号汇总{% else %}{{ doc.strategyName if doc else '' }} · 严格筛选 &lt; 5 只 · 盘中状态机{% endif %}</span></h1>
     <div class="subtitle">
       {% if doc %}
         作战日 {{ doc.date }} · 基于日线 {{ doc.asOfDaily }} · 生成于 {{ doc.generatedAt }}{% if doc.refreshedAt %} · 行情刷新 {{ doc.refreshedAt }}{% endif %}
@@ -97,76 +96,81 @@
   </div>
   <div class="hdr-right">
     {% if all_dates %}
-    <select class="sel" onchange="location.href='/battle?date='+this.value+'&strategy={{ view_mode }}'" aria-label="选择作战日期">
+    <label class="sr-only" for="battleDateSel">选择作战日期</label>
+    <select id="battleDateSel" class="sel" onchange="location.href='/battle?date='+this.value+'&strategy={{ view_mode }}'">
       {% for d in all_dates %}
       <option value="{{ d }}" {% if d == selected_date %}selected{% endif %}>{{ d }}</option>
       {% endfor %}
     </select>
     {% endif %}
-    <button class="btn" id="btn-gen-battle" type="button" onclick="triggerBattleGen()">⚡ 生成/重算全策略</button>
-    <button class="btn btn-alt" id="btn-ref-battle" type="button" onclick="triggerBattleRefresh(false)">🔄 实时刷新行情</button>
-    <label style="font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-      <input type="checkbox" id="auto-poll-chk"> 60s自动盯盘
+    <button class="btn" id="btn-gen-battle" type="button" onclick="triggerBattleGen()">生成/重算全策略</button>
+    <button class="btn btn-alt" id="btn-ref-battle" type="button" onclick="triggerBattleRefresh(false)">实时刷新行情</button>
+    <label for="auto-poll-chk" style="font-size:12px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:4px;">
+      <input type="checkbox" id="auto-poll-chk"> 60s 自动盯盘
     </label>
   </div>
 </header>
 
 {% if doc and doc.positionAlerts %}
-<div class="alert-banner">
-  <strong>⚠️ 持仓盘中突发风控告警（优先于任何新开仓）：</strong>
-  <ul>
-    {% for pa in doc.positionAlerts %}
-    <li>{{ pa.message }}</li>
-    {% endfor %}
-  </ul>
+<div class="callouts">
+  <div class="callout callout-warning">
+    <div class="callout-title">持仓盘中突发风控告警（优先于任何新开仓）</div>
+    <ul>
+      {% for pa in doc.positionAlerts %}
+      <li>{{ pa.message }}</li>
+      {% endfor %}
+    </ul>
+  </div>
 </div>
 {% endif %}
 
 {% if doc %}
-<div class="stats-grid">
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">作战指令模式</span><span class="stat-sub">{{ doc.regime.label }}</span></div>
-    <div class="stat-val">
+<div class="kpi-strip">
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">作战指令模式</span><span class="kpi-sub">{{ doc.regime.label }}</span></div>
+    <div class="kpi-val">
       {% if doc.mode == 'ACTIVE_HUNT' %}<span class="pos">ACTIVE HUNT · 准许出击</span>
       {% elif doc.mode == 'DEFENSE_LOCKED' %}<span class="neg">DEFENSE LOCKED · 禁开新仓</span>
       {% else %}<span class="warn">WAIT · 宁缺毋滥</span>{% endif %}
     </div>
-    <div class="stat-meta">{{ doc.modeNote }}</div>
+    <div class="kpi-meta">{{ doc.modeNote }}</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">{% if view_mode == 'ALL' %}今日全策略候选{% else %}当前策略精选{% endif %}</span><span class="stat-sub">{% if view_mode == 'ALL' %}{{ strategies_with_picks }}/3 策略出信号{% else %}严格精选{% endif %}</span></div>
-    <div class="stat-val">{{ doc.picks | length }} <span class="stat-delta muted">{% if view_mode == 'ALL' %}条信号{% else %}/ {{ doc.budget.maxSlots or 4 }} 只{% endif %}</span></div>
-    <div class="stat-meta">{% if view_mode == 'ALL' %}三套策略同屏聚合，点击上方策略卡片可秒切单策略视角{% else %}同题材限 ≤2 只 · 已自动剔除 5 日内财报雷与高乖离票{% endif %}</div>
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">{% if view_mode == 'ALL' %}今日全策略候选{% else %}当前策略精选{% endif %}</span><span class="kpi-sub">{% if view_mode == 'ALL' %}{{ strategies_with_picks }}/3 策略出信号{% else %}严格精选{% endif %}</span></div>
+    <div class="kpi-val">{{ doc.picks | length }} <span class="muted" style="font-size:12px;">{% if view_mode == 'ALL' %}条信号{% else %}/ {{ doc.budget.maxSlots or 4 }} 只{% endif %}</span></div>
+    <div class="kpi-meta">{% if view_mode == 'ALL' %}三套策略同屏聚合，点击上方策略切换单策略视角{% else %}同题材限 &le;2 只 · 已剔除 5 日内财报与高乖离票{% endif %}</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">可用狙击槽位</span><span class="stat-sub">已成交 / 最大槽位</span></div>
-    <div class="stat-val">{{ doc.budget.remainingSlots }} <span class="stat-delta muted">剩余（已用 {{ doc.budget.usedSlots }}/{{ doc.budget.maxSlots }}）</span></div>
-    <div class="stat-meta">按剩余 Heat 切片分配，防止多票同时触发击穿风控上限</div>
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">可用狙击槽位</span><span class="kpi-sub">已成交 / 最大槽位</span></div>
+    <div class="kpi-val">{{ doc.budget.remainingSlots }} <span class="muted" style="font-size:12px;">剩余（已用 {{ doc.budget.usedSlots }}/{{ doc.budget.maxSlots }}）</span></div>
+    <div class="kpi-meta">按剩余 Heat 切片分配，防止多票同时触发击穿上限</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-top"><span class="stat-label">Open Heat 预算</span><span class="stat-sub">净值 ${{ '%.0f' | format(doc.budget.accountEquity) }}</span></div>
-    <div class="stat-val">{{ '%.2f' | format(doc.budget.remainingHeatPct) }}% <span class="stat-delta muted">可用</span></div>
-    <div class="stat-meta">当前在险 {{ '%.2f' | format(doc.budget.openHeatPct) }}% / 上限 {{ '%.1f' | format(doc.budget.maxOpenHeatPct) }}% · 单笔 {{ '%.2f' | format(doc.budget.defaultRiskPct) }}%</div>
+  <div class="kpi-cell">
+    <div class="kpi-top"><span class="kpi-label">Open Heat 预算</span><span class="kpi-sub mono">净值 ${{ '%.0f' | format(doc.budget.accountEquity) }}</span></div>
+    <div class="kpi-val">{{ '%.2f' | format(doc.budget.remainingHeatPct) }}% <span class="muted" style="font-size:12px;">可用</span></div>
+    <div class="kpi-meta">当前在险 {{ '%.2f' | format(doc.budget.openHeatPct) }}% / 上限 {{ '%.1f' | format(doc.budget.maxOpenHeatPct) }}% · 单笔 {{ '%.2f' | format(doc.budget.defaultRiskPct) }}%</div>
   </div>
 </div>
 
 {% if doc.picks %}
 <div class="battle-grid">
   {% for p in doc.picks %}
-  <article class="pick-card state-{{ p.state }}" data-sym="{{ p.symbol }}">
+  <article class="pick-panel state-{{ p.state }}" data-sym="{{ p.symbol }}">
     <div class="pick-head">
       <div>
-        {% if p.strategyShortName %}<span class="badge badge-blue" style="margin-right:5px;">{{ p.strategyShortName }}</span>{% endif %}
-        <span class="slot-pill slot-{{ p.slotTier }}">{{ p.slot }} {% if p.slotTier == 'PRIMARY' %}主攻{% else %}替补{% endif %}</span>
-        <span class="ticker" data-sym="{{ p.symbol }}" style="font-size:15px;font-weight:800;cursor:pointer;">{{ p.symbol }}</span>
-        <span class="badge {% if '共振' in p.themeResonance %}badge-green{% else %}badge-amber{% endif %}" style="margin-left:4px;">{{ p.themeResonance }}</span>
-        <div class="sub-line">{{ p.themes | join(' · ') }} · 评分 {{ p.rankScore }} · ADR {{ p.adr20Pct }}% · 乖离 {{ '%+.1f' | format(p.dist20emaAtr) }}x ATR</div>
+        <div class="btn-row" style="margin-bottom:4px;">
+          {% if p.strategyShortName %}<span class="tag tag-accent" style="margin:0;">{{ p.strategyShortName }}</span>{% endif %}
+          <span class="tag {% if p.slotTier == 'PRIMARY' %}tag-accent{% else %}tag-neutral{% endif %}" style="margin:0;">{{ p.slot }} {% if p.slotTier == 'PRIMARY' %}主攻{% else %}替补{% endif %}</span>
+          <button type="button" class="ticker" data-sym="{{ p.symbol }}" style="margin:0;">{{ p.symbol }}</button>
+          <span class="tag {% if '共振' in p.themeResonance %}tag-up{% else %}tag-warn{% endif %}" style="margin:0;">{{ p.themeResonance }}</span>
+        </div>
+        <div class="sub-line mono">{{ p.themes | join(' · ') }} · 评分 {{ p.rankScore }} · ADR {{ p.adr20Pct }}% · 乖离 {{ '%+.1f' | format(p.dist20emaAtr) }}x ATR</div>
       </div>
       <div style="text-align:right;">
-        <span class="badge {% if p.state == 'TRIGGERED' %}badge-green{% elif p.state in ('NEAR_TRIGGER',) %}badge-amber{% elif p.state in ('CHASING_VOID','INVALIDATED') %}badge-red{% else %}badge-amber{% endif %}">{{ p.stateLabel }}</span>
-        <div class="sub-line">
+        <span class="tag {% if p.state == 'TRIGGERED' %}tag-up{% elif p.state in ('CHASING_VOID','INVALIDATED') %}tag-down{% else %}tag-warn{% endif %}" style="margin:0;">{{ p.stateLabel }}</span>
+        <div class="sub-line mono">
           {% if p.livePrice is not none %}
-            现价 <strong>${{ '%.2f' | format(p.livePrice) }}</strong>
+            现价 <b>${{ '%.2f' | format(p.livePrice) }}</b>
             {% if p.liveChgPct is not none %}<span class="{% if p.liveChgPct >= 0 %}pos{% else %}neg{% endif %}">({{ '%+.2f' | format(p.liveChgPct) }}%)</span>{% endif %}
           {% else %}
             昨收 ${{ '%.2f' | format(p.refClose) }} · 待刷新
@@ -176,83 +180,85 @@
     </div>
 
     {% if p.setups %}
-    <div style="display:flex;flex-wrap:wrap;gap:5px;">
-      {% for tag in p.setups %}<span class="badge" style="background:var(--panel2);color:var(--text);">{{ tag }}</span>{% endfor %}
-      {% if p.earningsDays is not none %}<span class="badge" style="background:var(--panel2);color:var(--muted);">财报 {{ p.earningsDays }}d 后</span>{% endif %}
+    <div class="pick-sec" style="padding-top:6px;padding-bottom:6px;">
+      {% for tag in p.setups %}<span class="tag">{{ tag }}</span>{% endfor %}
+      {% if p.earningsDays is not none %}<span class="tag tag-neutral mono">财报 {{ p.earningsDays }}d 后</span>{% endif %}
     </div>
     {% endif %}
 
-    <div class="price-grid">
-      <div class="price-cell"><span class="lbl">触发买点 ({{ '突破' if p.orderMode == 'BREAKOUT_STP_LMT' else '回踩' }})</span><span class="val pos">${{ '%.2f' | format(p.entryTrigger) }}</span></div>
-      <div class="price-cell"><span class="lbl">追价上限 LimitCap</span><span class="val">${{ '%.2f' | format(p.limitCap) }}</span></div>
-      <div class="price-cell"><span class="lbl">硬止损 ({{ p.stopVsAdr }})</span><span class="val neg">${{ '%.2f' | format(p.stopPrice) }}</span></div>
-      <div class="price-cell"><span class="lbl">+2.0R 减半推保本</span><span class="val" style="color:var(--blue);">${{ '%.2f' | format(p.lockTargetPrice) }}</span></div>
-      <div class="price-cell"><span class="lbl">建议仓位</span><span class="val">{{ p.plannedShares }} 股 ({{ p.plannedPosPct }}%)</span></div>
-      <div class="price-cell"><span class="lbl">单槽风险 / 距触发</span><span class="val">{{ p.plannedRiskPct }}% / {% if p.distToTriggerPct is not none %}{{ '%+.2f' | format(p.distToTriggerPct) }}%{% else %}—{% endif %}</span></div>
-    </div>
-    {% set lo_p = p.stopPrice %}
-    {% set hi_p = p.target3R %}
-    {% set span_p = (hi_p - lo_p) if (hi_p - lo_p) > 0.01 else 1.0 %}
-    {% set trig_x = ([0, ([100, (p.entryTrigger - lo_p) / span_p * 100]|min)]|max) %}
-    {% set lock_x = ([0, ([100, (p.lockTargetPrice - lo_p) / span_p * 100]|min)]|max) %}
-    {% set live_ref = p.livePrice if p.livePrice is not none else p.refClose %}
-    {% set live_x = ([0, ([100, (live_ref - lo_p) / span_p * 100]|min)]|max) %}
-    <div class="rladder" title="止损 → 触发买点 → +2R推保本 → +3R目标（绿块为现价/昨收）">
-      <div class="rladder-track">
-        <span class="rladder-mark m-stop" style="left:0%;"></span>
-        <span class="rladder-mark m-entry" style="left:{{ '%.1f'|format(trig_x) }}%;"></span>
-        <span class="rladder-mark m-lock" style="left:{{ '%.1f'|format(lock_x) }}%;"></span>
-        <span class="rladder-mark m-live" style="left:{{ '%.1f'|format(live_x) }}%;"></span>
+    <div class="pick-sec">
+      <div class="price-strip">
+        <div class="price-cell"><span class="lbl">触发买点 ({{ '突破' if p.orderMode == 'BREAKOUT_STP_LMT' else '回踩' }})</span><span class="val pos">${{ '%.2f' | format(p.entryTrigger) }}</span></div>
+        <div class="price-cell"><span class="lbl">追价上限 LimitCap</span><span class="val">${{ '%.2f' | format(p.limitCap) }}</span></div>
+        <div class="price-cell"><span class="lbl">硬止损 ({{ p.stopVsAdr }})</span><span class="val neg">${{ '%.2f' | format(p.stopPrice) }}</span></div>
+        <div class="price-cell"><span class="lbl">+2.0R 减半推保本</span><span class="val" style="color:var(--accent);">${{ '%.2f' | format(p.lockTargetPrice) }}</span></div>
+        <div class="price-cell"><span class="lbl">建议仓位</span><span class="val">{{ p.plannedShares }} 股 ({{ p.plannedPosPct }}%)</span></div>
+        <div class="price-cell"><span class="lbl">单槽风险 / 距触发</span><span class="val">{{ p.plannedRiskPct }}% / {% if p.distToTriggerPct is not none %}{{ '%+.2f' | format(p.distToTriggerPct) }}%{% else %}--{% endif %}</span></div>
       </div>
-      <div class="rladder-labels">
-        <span class="neg">止 ${{ '%.2f'|format(p.stopPrice) }}</span>
-        <span>买 ${{ '%.2f'|format(p.entryTrigger) }}</span>
-        <span style="color:var(--blue);">+2R ${{ '%.2f'|format(p.lockTargetPrice) }}</span>
-        <span class="pos">+3R ${{ '%.2f'|format(p.target3R) }}</span>
+      {% set lo_p = p.stopPrice %}
+      {% set hi_p = p.target3R %}
+      {% set span_p = (hi_p - lo_p) if (hi_p - lo_p) > 0.01 else 1.0 %}
+      {% set trig_x = ([0, ([100, (p.entryTrigger - lo_p) / span_p * 100]|min)]|max) %}
+      {% set lock_x = ([0, ([100, (p.lockTargetPrice - lo_p) / span_p * 100]|min)]|max) %}
+      {% set live_ref = p.livePrice if p.livePrice is not none else p.refClose %}
+      {% set live_x = ([0, ([100, (live_ref - lo_p) / span_p * 100]|min)]|max) %}
+      <div class="rladder" title="止损 -> 触发买点 -> +2R推保本 -> +3R目标">
+        <div class="rladder-track">
+          <span class="rladder-mark m-stop" style="left:0%;"></span>
+          <span class="rladder-mark m-entry" style="left:{{ '%.1f'|format(trig_x) }}%;"></span>
+          <span class="rladder-mark m-lock" style="left:{{ '%.1f'|format(lock_x) }}%;"></span>
+          <span class="rladder-mark m-live" style="left:{{ '%.1f'|format(live_x) }}%;"></span>
+        </div>
+        <div class="rladder-labels">
+          <span class="neg">止 ${{ '%.2f'|format(p.stopPrice) }}</span>
+          <span>买 ${{ '%.2f'|format(p.entryTrigger) }}</span>
+          <span style="color:var(--accent);">+2R ${{ '%.2f'|format(p.lockTargetPrice) }}</span>
+          <span class="pos">+3R ${{ '%.2f'|format(p.target3R) }}</span>
+        </div>
       </div>
     </div>
 
-    <div class="oco-box">
+    <div class="pick-sec" style="padding-top:6px;padding-bottom:6px;">
       <div class="oco-row">
         <code>{{ p.tosOrder.primaryClipboard }}</code>
-        <button class="btn btn-alt copy-btn" type="button" data-clip="{{ p.tosOrder.primaryClipboard }}" style="padding:3px 8px;font-size:11px;">复制主单</button>
+        <button class="copy-btn" type="button" data-clip="{{ p.tosOrder.primaryClipboard }}">复制主单</button>
       </div>
       {% if p.tosOrder.ocoStopLeg %}
       <div class="oco-row">
         <code>{{ p.tosOrder.ocoStopLeg }}</code>
-        <button class="btn btn-alt copy-btn" type="button" data-clip="{{ p.tosOrder.ocoStopLeg }}" style="padding:3px 8px;font-size:11px;">复制止损</button>
+        <button class="copy-btn" type="button" data-clip="{{ p.tosOrder.ocoStopLeg }}">复制止损</button>
       </div>
       {% endif %}
       {% if p.tosOrder.ocoLockLeg %}
       <div class="oco-row">
         <code>{{ p.tosOrder.ocoLockLeg }}</code>
-        <button class="btn btn-alt copy-btn" type="button" data-clip="{{ p.tosOrder.ocoLockLeg }}" style="padding:3px 8px;font-size:11px;">复制锁利</button>
+        <button class="copy-btn" type="button" data-clip="{{ p.tosOrder.ocoLockLeg }}">复制锁利</button>
       </div>
       {% endif %}
     </div>
 
     {% if p.state == 'FILLED' %}
-    <div class="action-bar">
-      <span class="pos" style="font-size:12.5px;">✅ 已于 {{ p.filledAt or '今日' }} 成交 {{ p.filledShares }} 股 @ ${{ '%.2f' | format(p.fillPrice) }}（已入持仓）</span>
-      <a class="btn btn-alt" href="/positions" style="padding:4px 9px;font-size:11.5px;">查看持仓</a>
+    <div class="pick-sec btn-row" style="justify-content:space-between;">
+      <span class="pos mono" style="font-size:12px;">已于 {{ p.filledAt or '今日' }} 成交 {{ p.filledShares }} 股 @ ${{ '%.2f' | format(p.fillPrice) }}（已入持仓）</span>
+      <a class="btn btn-alt btn-xs" href="/positions">查看持仓</a>
     </div>
     {% elif p.state == 'SKIPPED' %}
-    <div class="action-bar">
-      <span class="muted" style="font-size:12.5px;">⏭️ 已放弃：{{ p.skipReason }}</span>
+    <div class="pick-sec">
+      <span class="muted" style="font-size:12px;">已放弃: {{ p.skipReason }}</span>
     </div>
     {% else %}
     {% set form_id = 'fill-' ~ (p.strategyProfile or 'cur') ~ '-' ~ p.symbol %}
-    <div class="action-bar">
-      <button class="btn" type="button" style="padding:5px 10px;font-size:12px;" onclick="toggleFillForm('{{ form_id }}')">✅ 确认成交 → 入持仓</button>
+    <div class="pick-sec btn-row">
+      <button class="btn btn-xs" type="button" onclick="toggleFillForm('{{ form_id }}')">确认成交入持仓</button>
       <form method="post" action="/battle/skip" style="display:inline-flex;gap:6px;align-items:center;" onsubmit="return confirm('确认放弃 {{ p.symbol }}？');">
         <input type="hidden" name="trade_date" value="{{ doc.date }}">
         <input type="hidden" name="symbol" value="{{ p.symbol }}">
         <input type="hidden" name="strategy_id" value="{{ p.strategyProfile or '' }}">
         <input type="hidden" name="view_strategy" value="{{ view_mode }}">
         <input type="hidden" name="reason" value="手动放弃">
-        <button class="btn btn-alt" type="submit" style="padding:5px 10px;font-size:12px;">⏭️ 放弃</button>
+        <button class="btn btn-alt btn-xs" type="submit">放弃</button>
       </form>
-      <button class="btn btn-alt" type="button" style="padding:5px 9px;font-size:12px;" onclick="if(window.openStockDrawer)openStockDrawer('{{ p.symbol }}')">🔍 深度诊断</button>
+      <button class="btn btn-alt btn-xs" type="button" onclick="if(window.openStockDrawer)openStockDrawer('{{ p.symbol }}')">深度诊断</button>
     </div>
     <form class="fill-form" id="{{ form_id }}" method="post" action="/battle/fill">
       <input type="hidden" name="trade_date" value="{{ doc.date }}">
@@ -260,13 +266,13 @@
       <input type="hidden" name="strategy_id" value="{{ p.strategyProfile or '' }}">
       <input type="hidden" name="view_strategy" value="{{ view_mode }}">
       <div class="fill-inputs">
-        <label>实际成交价<input class="inp" name="fill_price" type="number" step="0.01" value="{{ '%.2f' | format(p.livePrice or p.entryTrigger) }}" required></label>
-        <label>实际股数<input class="inp" name="shares" type="number" step="any" value="{{ p.plannedShares }}" required></label>
-        <label>初始硬止损<input class="inp" name="stop_price" type="number" step="0.01" value="{{ '%.2f' | format(p.stopPrice) }}" required></label>
+        <label>实际成交价<input class="inp mono" name="fill_price" type="number" step="0.01" value="{{ '%.2f' | format(p.livePrice or p.entryTrigger) }}" required></label>
+        <label>实际股数<input class="inp mono" name="shares" type="number" step="any" value="{{ p.plannedShares }}" required></label>
+        <label>初始硬止损<input class="inp mono" name="stop_price" type="number" step="0.01" value="{{ '%.2f' | format(p.stopPrice) }}" required></label>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <input class="inp" name="note" placeholder="备注（可选，默认记录槽位）" style="flex:1;font-size:12px;">
-        <button class="btn" type="submit" style="padding:5px 12px;font-size:12px;">提交入库</button>
+      <div class="btn-row">
+        <input class="inp" name="note" placeholder="备注（可选，默认记录槽位）" style="flex:1;">
+        <button class="btn" type="submit">提交入库</button>
       </div>
     </form>
     {% endif %}
@@ -274,45 +280,55 @@
   {% endfor %}
 </div>
 {% else %}
-<section class="card">
-  <h2>🛡️ 今日空仓防守 / 无作战标的</h2>
-  <p class="muted">{{ doc.modeNote }}</p>
+<section class="panel">
+  <div class="panel-head"><h2>今日空仓防守 / 无作战标的</h2></div>
+  <p class="empty-box">{{ doc.modeNote }}</p>
 </section>
 {% endif %}
 
 {% if doc.excluded %}
-<details class="card" style="cursor:pointer;">
-  <summary style="font-weight:700;font-size:14px;">🚫 今日风控/财报自动剔除记录（{{ doc.excluded | length }} 只）</summary>
-  <div class="tbl-wrap" style="margin-top:10px;">
-    <table>
-      <thead><tr><th>代码</th><th>剔除原因</th></tr></thead>
-      <tbody>
-        {% for ex in doc.excluded %}
-        <tr><td><span class="ticker" data-sym="{{ ex.symbol }}">{{ ex.symbol }}</span></td><td>{{ ex.reason }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<details class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 今日风控/财报自动剔除记录（{{ doc.excluded | length }} 只）</span>
+    <span class="hint">点击展开</span>
+  </summary>
+  <div class="fold-body">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>代码</th><th>剔除原因</th></tr></thead>
+        <tbody>
+          {% for ex in doc.excluded %}
+          <tr><td><button type="button" class="ticker" data-sym="{{ ex.symbol }}">{{ ex.symbol }}</button></td><td>{{ ex.reason }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </details>
 {% endif %}
 {% endif %}
 
-<details class="card" style="cursor:pointer;">
-  <summary style="font-weight:700;font-size:14px;">🔌 执行通道与券商 API 扩展接口（ToS 半自动 / Schwab &amp; IBKR 预留）</summary>
-  <div class="tbl-wrap" style="margin-top:10px;">
-    <table>
-      <thead><tr><th>通道</th><th>模式</th><th>状态</th><th>说明</th></tr></thead>
-      <tbody>
-        {% for b in brokers %}
-        <tr>
-          <td><strong>{{ b.displayName }}</strong>{% if b.active %} <span class="badge badge-green">当前启用</span>{% endif %}</td>
-          <td>{{ '实盘 API' if b.isLiveApi else '半自动剪贴板' }}</td>
-          <td>{% if b.ready %}<span class="pos">就绪</span>{% else %}<span class="muted">预留未启用</span>{% endif %}</td>
-          <td class="muted">{{ b.note }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<details class="fold-card">
+  <summary>
+    <span class="fold-left"><span class="fold-arrow">&#9654;</span> 执行通道与券商 API 扩展接口（ToS 半自动 / Schwab &amp; IBKR 预留）</span>
+    <span class="hint">点击展开</span>
+  </summary>
+  <div class="fold-body">
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>通道</th><th>模式</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody>
+          {% for b in brokers %}
+          <tr>
+            <td><b>{{ b.displayName }}</b> {% if b.active %}<span class="tag tag-accent">当前启用</span>{% endif %}</td>
+            <td>{{ '实盘 API' if b.isLiveApi else '半自动剪贴板' }}</td>
+            <td>{% if b.ready %}<span class="pos">就绪</span>{% else %}<span class="muted">预留未启用</span>{% endif %}</td>
+            <td class="muted">{{ b.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </details>
 {% endblock %}
@@ -339,19 +355,19 @@ function triggerBattleGen() {
                 location.href = '/battle?date=' + encodeURIComponent(t.result.date) + '&strategy={{ view_mode }}';
               } else if (t.status === 'failed') {
                 clearInterval(poll);
-                if (window.usstockToast) usstockToast('生成失败: ' + (t.error || '未知错误'));
-                if (btn) { btn.disabled = false; btn.textContent = '⚡ 生成/重算全策略'; }
+                if (window.usstockToast) usstockToast('生成失败: ' + (t.error || '未知错误'), true);
+                if (btn) { btn.disabled = false; btn.textContent = '生成/重算全策略'; }
               }
             }).catch(function(){});
         }, 1200);
       } else if (d.ok) {
         location.href = '/battle?date=' + encodeURIComponent(d.date) + '&strategy={{ view_mode }}';
       } else {
-        if (window.usstockToast) usstockToast('生成失败: ' + (d.error || '未知错误'));
-        if (btn) { btn.disabled = false; btn.textContent = '⚡ 生成/重算全策略'; }
+        if (window.usstockToast) usstockToast('生成失败: ' + (d.error || '未知错误'), true);
+        if (btn) { btn.disabled = false; btn.textContent = '生成/重算全策略'; }
       }
     })
-    .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = '⚡ 生成/重算全策略'; } });
+    .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = '生成/重算全策略'; } });
 }
 function triggerBattleRefresh(silent) {
   var btn = document.getElementById('btn-ref-battle');
@@ -361,9 +377,10 @@ function triggerBattleRefresh(silent) {
     .then(function(r){ return r.json(); })
     .then(function(d){
       if (d.ok) { location.reload(); }
-      else if (!silent && window.usstockToast) { usstockToast('刷新失败: ' + (d.error || '')); }
+      else if (!silent && window.usstockToast) { usstockToast('刷新失败: ' + (d.error || ''), true); }
     })
-    .finally(function(){ if (!silent && btn) { btn.disabled = false; btn.textContent = '🔄 实时刷新行情'; } });
+    .catch(function(){ if (!silent && window.usstockToast) usstockToast('网络异常，行情刷新失败', true); })
+    .finally(function(){ if (!silent && btn) { btn.disabled = false; btn.textContent = '实时刷新行情'; } });
 }
 (function(){
   var chk = document.getElementById('auto-poll-chk');

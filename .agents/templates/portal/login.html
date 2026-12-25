@@ -13,61 +13,64 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
-  padding: 20px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  padding: var(--space-6);
 }
 .card {
   width: 100%;
-  max-width: 380px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 28px 24px 24px;
+  max-width: 360px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-panel);
+  padding: var(--space-7) var(--space-6);
 }
-h1 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
-.sub { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+h1 { margin: 0 0 4px; font-size: var(--fs-page-title); font-weight: 600; }
+.sub { margin: 0 0 var(--space-6); font-size: var(--fs-meta); color: var(--text-secondary); }
+label { display: block; font-size: var(--fs-meta); color: var(--text-secondary); margin-bottom: 6px; }
 input[type="password"] {
   width: 100%;
-  padding: 10px 12px;
-  font-size: 14px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  outline: none;
+  height: var(--control-height-lg);
+  padding: 0 10px;
+  font-size: var(--fs-body);
+  font-family: var(--font-num);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-control);
 }
-input[type="password"]:focus { border-color: var(--blue); }
+input[type="password"]:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-focus); }
 button {
-  margin-top: 14px;
+  margin-top: var(--space-5);
   width: 100%;
-  padding: 10px 14px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--bg);
-  background: var(--blue);
-  border: 0;
-  border-radius: 8px;
+  height: var(--control-height-lg);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--bg-canvas);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
-button:hover { opacity: 0.92; }
+button:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 1px; }
 .err {
-  margin: 0 0 14px;
-  padding: 9px 12px;
-  font-size: 13px;
-  color: var(--red);
-  background: var(--red-bg);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  border-radius: 8px;
+  margin: 0 0 var(--space-5);
+  padding: 8px 10px;
+  font-size: var(--fs-body);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-control);
 }
-.foot { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; }
+.foot { margin-top: var(--space-5); font-size: var(--fs-meta); color: var(--text-secondary); text-align: center; }
 </style>
 </head>
 <body>
   <main class="card">
-    <h1>USStock 美股波段看板</h1>
+    <h1>USStock 美股波段工作台</h1>
     <p class="sub">护城河高弹性核心池 · 请输入访问口令</p>
     {% if error %}
     <div class="err" role="alert">{{ error }}</div>
