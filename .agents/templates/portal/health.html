@@ -8,14 +8,15 @@
 </header>
 
 <div class="kpi-strip">
-  <div class="kpi-cell"><div class="kpi-label">近 30 次异常作业</div><div class="kpi-val {{ 'warn' if failed_count > 0 else '' }}">{{ failed_count }}</div></div>
-  <div class="kpi-cell"><div class="kpi-label">日复盘归档</div><div class="kpi-val">{{ daily_count }} 份</div></div>
-  <div class="kpi-cell"><div class="kpi-label">盘前快照归档</div><div class="kpi-val">{{ premarket_count }} 份</div></div>
-  <div class="kpi-cell"><div class="kpi-label">周复盘归档</div><div class="kpi-val">{{ weekly_count }} 份</div></div>
+  <div class="kpi-cell"><div class="kpi-top"><span class="kpi-label">近 30 次异常作业</span></div><div class="kpi-val {{ 'warn' if failed_count > 0 else '' }}">{{ failed_count }}</div></div>
+  <div class="kpi-cell"><div class="kpi-top"><span class="kpi-label">日复盘归档</span></div><div class="kpi-val">{{ daily_count }} 份</div></div>
+  <div class="kpi-cell"><div class="kpi-top"><span class="kpi-label">盘前快照归档</span></div><div class="kpi-val">{{ premarket_count }} 份</div></div>
+  <div class="kpi-cell"><div class="kpi-top"><span class="kpi-label">周复盘归档</span></div><div class="kpi-val">{{ weekly_count }} 份</div></div>
 </div>
 
 <section class="panel">
   <div class="panel-head"><h2>最近作业执行记录</h2></div>
+  {% if runs %}
   <div class="tbl-wrap">
     <table>
       <thead><tr><th class="num">#</th><th>作业</th><th>交易日</th><th>状态</th><th>开始时间</th><th class="num">耗时</th><th>摘要 / 错误</th></tr></thead>
@@ -35,11 +36,15 @@
           <td class="num">{{ ("%.1fs"|format(r.duration_sec)) if r.duration_sec is not none else "--" }}</td>
           <td class="wrap">{{ r.summary or "" }}{% if r.error %}<div class="warn-line">{{ r.error }}</div>{% endif %}</td>
         </tr>
-        {% else %}
-        <tr><td colspan="7" class="muted">暂无定时作业执行记录，系统将在定时任务触发后自动记录运行状态。</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-state-title">暂无定时作业执行记录</div>
+    <div class="empty-state-desc">系统将在盘前、盘后与周复盘定时任务触发后自动写入执行状态与耗时审计。</div>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

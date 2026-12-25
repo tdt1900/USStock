@@ -20,8 +20,11 @@
 
 {% if not doc %}
 <section class="panel">
-  <div class="panel-head"><h2>暂无周复盘归档</h2></div>
-  <p class="empty-box">暂无周复盘归档，请点击右上角「在线刷新周复盘」立即生成本周复盘。</p>
+  <div class="empty-state">
+    <div class="empty-state-title">暂无周复盘归档</div>
+    <div class="empty-state-desc">将汇总本周指数周线结构、主线强弱排名、错失牛股归因及下周财报与宏观事件日历。</div>
+    <button class="btn" type="button" onclick="refreshWeekly()">立即生成本周复盘</button>
+  </div>
 </section>
 {% else %}
 {% if doc.summary %}

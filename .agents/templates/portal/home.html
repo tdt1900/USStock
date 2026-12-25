@@ -2,19 +2,16 @@
 {% block content %}
 <header class="page-head">
   <div>
-    <h1>USStock 美股护城河高弹性波段工作台</h1>
-    <div class="subtitle">美股护城河核心池（ADR20% &ge; 2.2%）波段复盘、持仓风控与 thinkorswim 下单工作台</div>
+    <h1>USStock 波段交易总览</h1>
+    <div class="subtitle">美股护城河核心池（ADR20% &ge; 2.2%）波段复盘、持仓风控与 thinkorswim 工作台</div>
   </div>
   <div class="hdr-right">
     <a class="btn" href="/battle">今日作战台{% if latest_battle and latest_battle.picks %} ({{ latest_battle.picks|length }}/4){% endif %}</a>
     {% if latest_doc %}
     <a class="btn btn-alt" href="/daily?date={{ latest_doc.date }}">日复盘 ({{ latest_doc.date }})</a>
+    <a class="btn btn-alt" href="/api/tos-watchlist">导出 ToS</a>
     {% else %}
     <button class="btn btn-alt" type="button" id="btnGenDailyHome" onclick="genDailySnapshot()">生成今日盘面快照</button>
-    {% endif %}
-    <a class="btn btn-alt" href="/premarket">盘前雷达{% if latest_pm_alerts %} ({{ latest_pm_alerts }}){% endif %}</a>
-    {% if latest_doc %}
-    <a class="btn btn-alt" href="/api/tos-watchlist">导出 ToS Watchlist</a>
     {% endif %}
   </div>
 </header>
@@ -32,19 +29,19 @@
     {% endif %}
   </div>
   <div class="kpi-cell">
-    <div class="kpi-top"><span class="kpi-label">当前持仓 / 账户净值</span><a class="kpi-sub" href="/positions">交易台账</a></div>
-    <div class="kpi-val">{{ pos_count }} 只 ({{ positions_cfg.accountEquity|money }})</div>
-    <div class="kpi-meta">Open Heat {{ "%.2f"|format(open_heat) }}% / {{ "%.1f"|format(max_heat) }}% | 单笔 {{ positions_cfg.defaultRiskPct or 0.85 }}%</div>
+    <div class="kpi-top"><span class="kpi-label">当前持仓 / 净值</span><a class="kpi-sub" href="/positions">台账</a></div>
+    <div class="kpi-val">{{ pos_count }} 只 · ${{ "{:,.0f}".format(positions_cfg.accountEquity or 0) }}</div>
+    <div class="kpi-meta">Heat {{ "%.2f"|format(open_heat) }}% / {{ "%.1f"|format(max_heat) }}% · 单笔 {{ positions_cfg.defaultRiskPct or 0.85 }}%</div>
   </div>
   <div class="kpi-cell">
-    <div class="kpi-top"><span class="kpi-label">活跃护城河核心池</span><a class="kpi-sub" href="/universe">选股池</a></div>
+    <div class="kpi-top"><span class="kpi-label">活跃护城河池</span><a class="kpi-sub" href="/universe">选股池</a></div>
     <div class="kpi-val">{{ universe_count }} 只</div>
-    <div class="kpi-meta">更新于 {{ universe_updated }} (ADR &ge; 2.2%)</div>
+    <div class="kpi-meta">更新 {{ universe_updated }} · ADR &ge; 2.2%</div>
   </div>
   <div class="kpi-cell">
     <div class="kpi-top"><span class="kpi-label">历史归档与回测</span><a class="kpi-sub" href="/backtest">回测</a></div>
     <div class="kpi-val">{{ daily_count }} 份日复盘</div>
-    <div class="kpi-meta">回测样本 {{ backtest_count }} 条 | 盘前 {{ latest_premarket or "--" }} | 周报 {{ latest_weekly or "--" }}</div>
+    <div class="kpi-meta">回测 {{ backtest_count }} 条 · 盘前 {{ latest_premarket or "--" }} · 周报 {{ latest_weekly or "--" }}</div>
   </div>
 </div>
 
@@ -81,8 +78,9 @@
     <section class="panel">
       <div class="panel-head">
         <h2>历史日复盘归档</h2>
-        <span class="hint">点击日期进入完整复盘看板</span>
+        {% if history_rows %}<span class="hint">点击日期进入完整复盘看板</span>{% endif %}
       </div>
+      {% if history_rows %}
       <div class="tbl-wrap">
         <table>
           <thead>
@@ -100,12 +98,13 @@
               <td>{{ row.t1 }}</td>
               <td class="wrap">{{ row.summary }}</td>
             </tr>
-            {% else %}
-            <tr><td colspan="8" class="muted">暂无日复盘归档</td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+      {% else %}
+      <div class="empty-box">暂无日复盘归档，点击顶部「生成今日盘面快照」即可生成首份复盘。</div>
+      {% endif %}
     </section>
   </div>
 
@@ -147,17 +146,14 @@
         </table>
       </div>
       {% else %}
-      <div class="empty-box">当前空仓（100% 现金）。前往 <a href="/positions" style="color:var(--accent);">交易台账</a> 录入或导入 ToS CSV。</div>
+      <div class="empty-box">当前空仓（100% 现金）。支持手工录入或导入 ToS Account Statement CSV。</div>
       {% endif %}
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <h2>今日作战与 Focus List</h2>
-        <div class="btn-row">
-          <a class="btn btn-alt btn-xs" href="/battle">作战台</a>
-          <a class="btn btn-alt btn-xs" href="/weekly">周报</a>
-        </div>
+        <a class="kpi-sub" href="/battle">作战台</a>
       </div>
       {% if latest_battle and latest_battle.picks %}
       <div style="padding:6px var(--space-5);border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -195,7 +191,7 @@
         </table>
       </div>
       {% else %}
-      <div class="empty-box">最新日复盘暂无聚焦标的，可刷新 <a href="/premarket" style="color:var(--accent);">盘前雷达</a>。</div>
+      <div class="empty-box">最新日复盘暂无聚焦标的，可前往 <a href="/premarket" style="color:var(--accent);">盘前雷达</a> 查看隔夜异动。</div>
       {% endif %}
     </section>
 

@@ -1,9 +1,21 @@
 {% extends "portal/base.html" %}
 {% block content %}
 {% if not doc %}
+<header class="page-head">
+  <div>
+    <h1>美股盘后日复盘</h1>
+    <div class="subtitle">大盘红绿灯、活跃主线追踪、Focus List 与 thinkorswim 条件单工作台</div>
+  </div>
+  <div class="hdr-right">
+    <button class="btn" type="button" id="btnGenDaily" onclick="genDailyPage()">生成今日盘面快照</button>
+  </div>
+</header>
 <section class="panel">
-  <div class="panel-head"><h2>暂无日复盘数据</h2></div>
-  <p class="empty-box">暂无日复盘归档记录，请先完成一次盘后复盘归档。</p>
+  <div class="empty-state">
+    <div class="empty-state-title">暂无日复盘归档</div>
+    <div class="empty-state-desc">生成后将自动归档大盘环境、核心主线、Focus List 及 ToS 条件单，并同步写入路径回测台账。</div>
+    <button class="btn" type="button" onclick="genDailyPage()">生成今日盘面快照</button>
+  </div>
 </section>
 {% else %}
 {% set r = doc.regime %}
@@ -336,4 +348,39 @@
   </div>
 </section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function genDailyPage() {
+  var btn = document.getElementById('btnGenDaily');
+  if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+  fetch('/api/daily/generate', { method: 'POST' })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d.taskId) { if (btn) { btn.disabled = false; btn.textContent = '生成今日盘面快照'; } return; }
+      var poll = setInterval(function(){
+        fetch('/api/tasks/' + encodeURIComponent(d.taskId)).then(function(r){ return r.json(); }).then(function(t){
+          if (t.status === 'done') {
+            clearInterval(poll);
+            if (t.result && t.result.llm === false && window.usstockToast) {
+              usstockToast('已生成日复盘，但 AI 催化未生效：' + (t.result.llmError || '请检查 /settings 配置'), true);
+              setTimeout(function(){ location.reload(); }, 1800);
+            } else {
+              location.reload();
+            }
+          } else if (t.status === 'error') {
+            clearInterval(poll);
+            if (window.usstockToast) usstockToast('生成失败：' + (t.error || '未知错误'), true);
+            if (btn) { btn.disabled = false; btn.textContent = '生成今日盘面快照'; }
+          }
+        }).catch(function(){ clearInterval(poll); if (btn) { btn.disabled = false; btn.textContent = '生成今日盘面快照'; } });
+      }, 2000);
+    })
+    .catch(function(){
+      if (window.usstockToast) usstockToast('网络异常，快照生成请求失败', true);
+      if (btn) { btn.disabled = false; btn.textContent = '生成今日盘面快照'; }
+    });
+}
+</script>
 {% endblock %}

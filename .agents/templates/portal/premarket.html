@@ -20,8 +20,11 @@
 
 {% if not doc %}
 <section class="panel">
-  <div class="panel-head"><h2>暂无盘前结构化快照</h2></div>
-  <p class="empty-box">暂无盘前扫描快照，请点击右上角「在线刷新盘前扫描」立即获取最新盘前数据。</p>
+  <div class="empty-state">
+    <div class="empty-state-title">暂无盘前结构化快照</div>
+    <div class="empty-state-desc">将拉取隔夜股指期货、当前持仓盘前风控、昨日 Focus List 承接与真量 EP 跳空雷达。</div>
+    <button class="btn" type="button" onclick="refreshPremarket()">立即扫描盘前行情</button>
+  </div>
 </section>
 {% else %}
 {% if doc.futures %}

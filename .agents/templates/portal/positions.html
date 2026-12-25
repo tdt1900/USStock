@@ -5,9 +5,12 @@
     <h1>交易台账 · 持仓风控与实盘账本</h1>
     <div class="subtitle">持仓更新于 {{ cfg.updatedAt or "--" }} · 实时在险阀门与多批次实盘交易纪律复盘</div>
   </div>
-  <div class="hdr-right">
+  <div class="hdr-right" id="deskHdrPositions" {% if active_tab == 'journal' %}style="display:none;"{% endif %}>
     <button id="btnEval" class="btn" type="button" onclick="evalPositionsLive(true)">拉取行情并重算 Free-Roll 裁决</button>
     <a class="btn btn-alt" href="/api/tos-watchlist">下载 ToS Watchlist</a>
+  </div>
+  <div class="hdr-right" id="deskHdrJournal" {% if active_tab != 'journal' %}style="display:none;"{% endif %}>
+    <button class="btn" type="button" onclick="openAddJournalFold()">快速记一笔成交</button>
   </div>
 </header>
 
@@ -32,20 +35,20 @@
 <div id="tab-positions" class="tab-pane {% if active_tab != 'journal' %}active{% endif %}">
 <section class="panel">
   <div class="panel-head">
-    <h2>策略档位预设（一键联动风险与仓位）</h2>
-    <span class="tag tag-accent">当前: {{ active_strategy.name }}</span>
+    <h2>策略档位预设</h2>
+    <span class="hint">点击切换将同步更新风控阀门与作战默认策略</span>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:var(--space-3);padding:var(--space-4) var(--space-6);">
     {% for sp in strategies %}
-    <form method="post" action="/positions/strategy" style="margin:0;border-right:1px solid var(--line-subtle);border-bottom:1px solid var(--line-subtle);">
+    <form method="post" action="/positions/strategy" style="margin:0;">
       <input type="hidden" name="profile_id" value="{{ sp.id }}">
       <input type="hidden" name="next_url" value="/positions">
-      <button type="submit" style="width:100%;text-align:left;background:{% if sp.active %}var(--bg-selected){% else %}transparent{% endif %};border:0;border-left:2px solid {% if sp.active %}var(--accent){% else %}transparent{% endif %};padding:8px 12px;color:var(--text-primary);">
+      <button type="submit" style="width:100%;text-align:left;background:{% if sp.active %}var(--bg-selected){% else %}var(--bg-page){% endif %};border:1px solid {% if sp.active %}var(--accent){% else %}var(--border){% endif %};border-radius:var(--radius-control);padding:10px 12px;color:var(--text-primary);transition:border-color 140ms ease-out;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <b style="font-size:12.5px;">{{ sp.name }}</b>
           {% if sp.active %}<span class="tag tag-accent" style="margin:0;">启用中</span>{% endif %}
         </div>
-        <div class="sub-line pos" style="margin-top:2px;">{{ sp.badge }}</div>
+        <div class="sub-line pos" style="margin-top:4px;">{{ sp.badge }}</div>
       </button>
     </form>
     {% endfor %}
@@ -75,6 +78,7 @@
     {% endif %}
   </div>
 
+  {% if positions %}
   <div class="tbl-wrap">
     <table>
       <thead><tr><th>代码</th><th>风险状态</th><th class="num">股数</th><th class="num">成本 / 止损</th><th class="num">单笔在险</th><th class="num">+{{ "%.1f"|format(cfg.lockProfitR or 2.0) }}R 目标</th><th>实时现价 / 浮动 R / 裁决</th><th>操作</th></tr></thead>
@@ -87,7 +91,7 @@
           <td class="num">${{ "%.2f"|format(p.entryPrice) }}<div class="sub-line {{ 'pos' if p.isFree else 'neg' }}">止损 ${{ "%.2f"|format(p.stopPrice) }}</div></td>
           <td class="num">{{ "%.2f"|format(p.riskPct) }}%</td>
           <td class="num">{{ ("$" ~ "%.2f"|format(p.target2R)) if p.target2R else "已推保本" }}</td>
-          <td class="wrap pos-live-cell"><span class="muted">点击右上角按钮拉取最新裁决</span></td>
+          <td class="wrap pos-live-cell"><span class="muted">点击顶部按钮拉取最新裁决</span></td>
           <td>
             <div class="btn-row">
               {% if not p.isFree %}
@@ -119,12 +123,19 @@
             </form>
           </td>
         </tr>
-        {% else %}
-        <tr><td colspan="8" class="muted">当前空仓（100% 现金无风险状态）。可在下方手工添加或导入 ToS CSV。</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% else %}
+  <div class="empty-box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <span>当前空仓（100% 现金无风险状态）。可手工录入单笔持仓或一键导入 ToS Account Statement CSV。</span>
+    <div class="btn-row">
+      <button class="btn btn-alt btn-xs" type="button" onclick="openFoldCard('foldAddPos')">手工录入持仓</button>
+      <button class="btn btn-alt btn-xs" type="button" onclick="openFoldCard('foldImportTos')">导入 ToS CSV</button>
+    </div>
+  </div>
+  {% endif %}
 </section>
 
 <details id="foldAddPos" class="fold-card">
@@ -232,10 +243,11 @@
     <h2>合并波段成交明细</h2>
     <span class="hint">自动合并同一交易ID的多批次分批止盈</span>
   </div>
+  {% if journal and journal.trades %}
   <div class="tbl-wrap"><table>
     <thead><tr><th>交易ID</th><th>代码</th><th>形态 / 大盘</th><th>入场 -> 离场</th><th class="num">批次 / 股数</th><th class="num">净盈亏</th><th class="num">实现 R</th><th>Free-Roll</th><th>操作</th></tr></thead>
     <tbody>
-      {% for t in journal.trades if journal %}
+      {% for t in journal.trades %}
       <tr>
         <td class="mono">{{ t.trade_id }}</td>
         <td><button type="button" class="ticker" data-sym="{{ t.symbol }}">{{ t.symbol }}</button></td>
@@ -252,11 +264,18 @@
           </form>
         </td>
       </tr>
-      {% else %}
-      <tr><td colspan="9" class="muted">暂无实盘记账记录，可在下方快速记一笔或导入交易日志 CSV。</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
+  {% else %}
+  <div class="empty-box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <span>暂无实盘记账记录，支持手工记一笔或批量导入交易日志 CSV。</span>
+    <div class="btn-row">
+      <button class="btn btn-alt btn-xs" type="button" onclick="openFoldCard('foldAddJournal')">快速记一笔</button>
+      <button class="btn btn-alt btn-xs" type="button" onclick="openFoldCard('foldImportJournal')">导入交易 CSV</button>
+    </div>
+  </div>
+  {% endif %}
 </section>
 
 <details id="foldAddJournal" class="fold-card">
@@ -302,6 +321,14 @@
 
 {% block scripts %}
 <script>
+function openFoldCard(id) {
+  var el = document.getElementById(id);
+  if (el) { el.open = true; el.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+}
+function openAddJournalFold() {
+  switchDeskTab('journal');
+  openFoldCard('foldAddJournal');
+}
 function switchDeskTab(tab) {
   document.querySelectorAll('.tab-btn').forEach(function(b){
     var on = b.dataset.tab === tab;
@@ -311,6 +338,9 @@ function switchDeskTab(tab) {
   document.querySelectorAll('.tab-pane').forEach(function(p){
     p.classList.toggle('active', p.id === 'tab-' + tab);
   });
+  var hp = document.getElementById('deskHdrPositions'), hj = document.getElementById('deskHdrJournal');
+  if (hp) hp.style.display = (tab === 'journal') ? 'none' : '';
+  if (hj) hj.style.display = (tab === 'journal') ? '' : 'none';
   if (tab === 'journal') renderJournalCharts();
   if (window.history && window.history.replaceState) {
     var url = new URL(window.location.href);

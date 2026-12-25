@@ -3,13 +3,23 @@
 <header class="page-head">
   <div>
     <h1>护城河高弹性活跃 Top 100 股票池</h1>
-    <div class="subtitle">更新于 {{ meta.updated_at or "--" }} · 门槛: Price &ge; ${{ meta.min_price or 20 }} · ADR20% &ge; {{ meta.min_adr_pct or 2.2 }}% · 20日均成交额 &ge; ${{ meta.min_dollar_vol_m or 80 }}M</div>
+    <div class="subtitle">更新于 {{ meta.updated_at or "--" }} · 门槛: Price &ge; ${{ meta.min_price or 20 }} · ADR20% &ge; {{ meta.min_adr_pct or 2.2 }}% · 20日均额 &ge; ${{ meta.min_dollar_vol_m or 80 }}M</div>
   </div>
   <div class="hdr-right">
+    <span class="hint">点击表头排序 · 双击代码打开 K 线诊断</span>
+  </div>
+</header>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>活跃池明细（共 <span id="uniCount" class="mono">{{ stocks|length }}</span> 只）</h2>
+    <button id="btnResetUni" class="btn btn-alt btn-xs" type="button" style="display:none;" onclick="resetUniFilters()">重置筛选</button>
+  </div>
+  <div class="filter-bar">
     <label class="sr-only" for="uniSearch">搜索代码、行业或题材</label>
     <input id="uniSearch" class="inp" placeholder="搜索代码 / 行业 / 题材..." oninput="filterUniverse()">
     <button id="chipHighAdr" class="btn btn-alt" type="button" onclick="toggleUniChip('adr')">ADR &ge; 4%</button>
-    <button id="chipPinned" class="btn btn-alt" type="button" onclick="toggleUniChip('pinned')">自选</button>
+    <button id="chipPinned" class="btn btn-alt" type="button" onclick="toggleUniChip('pinned')">仅看自选</button>
     <label class="sr-only" for="uniTier">筛选壁垒梯队</label>
     <select id="uniTier" class="sel" onchange="filterUniverse()">
       <option value="">全部壁垒梯队</option>
@@ -21,13 +31,6 @@
       <option value="">全部主线 ({{ theme_names|length }})</option>
       {% for tn in theme_names %}<option value="{{ tn }}">{{ tn }}</option>{% endfor %}
     </select>
-  </div>
-</header>
-
-<section class="panel">
-  <div class="panel-head">
-    <h2>活跃池明细（共 <span id="uniCount" class="mono">{{ stocks|length }}</span> 只）</h2>
-    <span class="hint">点击表头可排序，双击代码打开 K 线与算仓抽屉</span>
   </div>
   <div class="tbl-wrap">
     <table id="uniTable">
@@ -60,9 +63,9 @@
           <td class="wrap">{% for t in s.themes %}<span class="tag">{{ t }}</span>{% else %}<span class="muted">--</span>{% endfor %}</td>
           <td class="num">${{ "%.2f"|format(s.close) }}</td>
           <td class="num">{{ "%.2f"|format(s.adr20_pct) }}%</td>
-          <td class="num">${{ "%.0f"|format(s.dollar_vol20_m) }}M</td>
+          <td class="num">{{ "{:,.0f}".format(s.dollar_vol20_m) }}</td>
           <td class="num">{{ s.pct_20d|pct }}</td>
-          <td class="num"><span class="rs-pill {% if (s.rsRating or 0) >= 80 %}rs-hi{% elif (s.rsRating or 0) >= 50 %}rs-mid{% else %}rs-lo{% endif %}">{{ s.rsRating or 50 }}</span> <span class="sub-line mono" style="display:inline;">{{ s.rs_20d|pct }}</span></td>
+          <td class="num"><span class="rs-pill {% if (s.rsRating or 0) >= 80 %}rs-hi{% elif (s.rsRating or 0) >= 50 %}rs-mid{% else %}rs-lo{% endif %}">{{ s.rsRating or 50 }}</span></td>
           <td class="num">{{ "%.1f"|format(s.rank_score) }}</td>
         </tr>
         {% else %}
@@ -100,8 +103,11 @@ function toggleUniStar(sym, btn) {
 function sortUni(key, btn) {
   sortState.asc = (sortState.key === key) ? !sortState.asc : false;
   sortState.key = key;
-  document.querySelectorAll('#uniTable .sort-btn').forEach(function(b){ b.classList.remove('is-sorted'); });
-  if (btn) btn.classList.add('is-sorted');
+  document.querySelectorAll('#uniTable .sort-btn').forEach(function(b){ b.classList.remove('is-sorted', 'is-asc'); });
+  if (btn) {
+    btn.classList.add('is-sorted');
+    if (sortState.asc) btn.classList.add('is-asc');
+  }
   var tbody = document.querySelector('#uniTable tbody');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-sym]'));
   rows.sort(function(a, b){
@@ -110,10 +116,24 @@ function sortUni(key, btn) {
   });
   rows.forEach(function(r){ tbody.appendChild(r); });
 }
+function resetUniFilters() {
+  chipState.adr = false;
+  chipState.pinned = false;
+  var a = document.getElementById('chipHighAdr'), p = document.getElementById('chipPinned');
+  if (a) a.classList.remove('is-on');
+  if (p) p.classList.remove('is-on');
+  document.getElementById('uniSearch').value = '';
+  document.getElementById('uniTier').value = '';
+  document.getElementById('uniTheme').value = '';
+  filterUniverse();
+}
 function filterUniverse() {
   var q = (document.getElementById('uniSearch').value || '').trim().toUpperCase();
   var tier = document.getElementById('uniTier').value;
   var theme = document.getElementById('uniTheme').value;
+  var hasFilter = !!(q || tier || theme || chipState.adr || chipState.pinned);
+  var resetBtn = document.getElementById('btnResetUni');
+  if (resetBtn) resetBtn.style.display = hasFilter ? '' : 'none';
   var rows = document.querySelectorAll('#uniTable tbody tr[data-sym]');
   var vis = 0;
   rows.forEach(function(r){

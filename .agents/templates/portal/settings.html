@@ -1,12 +1,13 @@
 {% extends "portal/base.html" %}
 {% block content %}
+{% set webhook_ready = rows | selectattr('key', 'equalto', 'USSTOCK_WEBHOOK_URL') | selectattr('configured') | list | length > 0 %}
 <header class="page-head">
   <div>
     <h1>密钥与飞书告警设置</h1>
     <div class="subtitle">支持在线维护外部数据源与告警通知密钥；系统核心访问密钥由服务端安全托管（只读）</div>
   </div>
   <div class="hdr-right">
-    <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()">发送飞书测试消息</button>
+    <button id="btnTestHook" class="btn btn-alt" type="button" onclick="testWebhook()" {% if not webhook_ready %}disabled title="请先配置并保存飞书 Webhook URL"{% endif %}>发送飞书测试消息</button>
   </div>
 </header>
 
@@ -28,9 +29,9 @@
         <tbody>
           {% for r in rows %}
           <tr>
-            <td><label for="sec-{{ r.key }}"><b>{{ r.label }}</b></label></td>
+            <td>{% if r.editable %}<label for="sec-{{ r.key }}"><b>{{ r.label }}</b></label>{% else %}<b>{{ r.label }}</b>{% endif %}</td>
             <td>{% if r.configured %}<span class="tag tag-accent">已配置</span> <code class="tos-code">{{ r.masked }}</code>{% else %}<span class="tag tag-neutral">未配置</span>{% endif %}</td>
-            <td class="muted">{{ r.source }}</td>
+            <td class="muted">{{ r.source if r.configured else "—" }}</td>
             <td>
               {% if r.editable %}
               <input id="sec-{{ r.key }}" class="inp" type="password" name="{{ r.key }}" placeholder="留空保持不变" autocomplete="new-password" style="width:100%;min-width:220px;">
@@ -43,7 +44,10 @@
         </tbody>
       </table>
     </div>
-    <div class="panel-body"><button class="btn" type="submit">保存设置</button></div>
+    <div class="panel-foot">
+      <span class="hint">修改后立即生效，敏感值仅在服务端脱敏展示</span>
+      <button class="btn" type="submit">保存设置</button>
+    </div>
   </form>
 </section>
 {% endblock %}

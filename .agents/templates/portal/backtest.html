@@ -15,15 +15,18 @@
   </div>
   <div class="kpi-cell">
     <div class="kpi-top"><span class="kpi-label">胜率（仅已成交）</span><span class="kpi-sub mono">PF {{ stats.profit_factor if stats.profit_factor is not none else "--" }}</span></div>
-    <div class="kpi-val {% if stats.win_rate is not none and stats.win_rate >= 50 %}pos{% endif %}">{{ ("%.1f%%"|format(stats.win_rate)) if stats.win_rate is not none else "待验证" }}</div>
+    <div class="kpi-val {% if stats.win_rate is not none and stats.win_rate >= 50 %}pos{% elif stats.win_rate is none %}muted{% endif %}">{{ ("%.1f%%"|format(stats.win_rate)) if stats.win_rate is not none else "待验证" }}</div>
+    <div class="kpi-meta">基于已触发入场的历史样本</div>
   </div>
   <div class="kpi-cell">
-    <div class="kpi-top"><span class="kpi-label">+2R 推保本转化率</span><span class="kpi-sub">Free Roll Unlocked</span></div>
-    <div class="kpi-val pos">{{ ("%.1f%%"|format(stats.free_roll_rate)) if stats.free_roll_rate is not none else "待验证" }}</div>
+    <div class="kpi-top"><span class="kpi-label">+2R 推保本转化率</span><span class="kpi-sub">Free Roll</span></div>
+    <div class="kpi-val {% if stats.free_roll_rate is not none and stats.free_roll_rate >= 30 %}pos{% elif stats.free_roll_rate is none %}muted{% endif %}">{{ ("%.1f%%"|format(stats.free_roll_rate)) if stats.free_roll_rate is not none else "待验证" }}</div>
+    <div class="kpi-meta">触及 +2.0R 减半推保本占比</div>
   </div>
   <div class="kpi-cell">
     <div class="kpi-top"><span class="kpi-label">路径实现均 R</span><span class="kpi-sub mono">作战单 {{ battle_stats.counts.FILLED }}/{{ battle_stats.total_picks }}</span></div>
-    <div class="kpi-val">{{ stats.avg_r|rval if stats.avg_r is not none else "待验证" }}</div>
+    <div class="kpi-val {% if stats.avg_r is none %}muted{% endif %}">{{ stats.avg_r|rval if stats.avg_r is not none else "待验证" }}</div>
+    <div class="kpi-meta">逐日路径模拟净盈亏倍数</div>
   </div>
 </div>
 
@@ -72,6 +75,7 @@
 
 <section class="panel">
   <div class="panel-head"><h2>逐笔复盘追踪明细</h2></div>
+  {% if records %}
   <div class="tbl-wrap">
     <table>
       <thead>
@@ -92,11 +96,16 @@
           <td class="num">{{ r.realized_r|rval }}</td>
           <td><b>{{ r.verdict }}</b><div class="sub-line">{{ r.horizon }}</div></td>
         </tr>
-        {% else %}
-        <tr><td colspan="11" class="muted">暂无回测记录</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-state-title">暂无回测追踪记录</div>
+    <div class="empty-state-desc">完成盘后日复盘归档后，系统将自动对 Focus List 标的逐日模拟止损与 +2.0R 推保本路径。</div>
+    <a class="btn btn-alt" href="/daily">前往日复盘</a>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}
