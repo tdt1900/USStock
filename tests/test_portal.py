@@ -324,6 +324,9 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertNotIn("renderLoadingSkeleton(el, 360)", html)
             self.assertNotRegex(html, r"\bautofocus\b")
             self.assertIn("blurInitialInput", html)
+            self.assertNotIn('<form class="nav-search"', html)
+            self.assertIn('id="navSymInput" type="search"', html)
+            self.assertIn("readonly", html)
         with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": "secret-token"}, clear=False):
             login_html = TestClient(self.app).get("/login").text
             self.assertIn("background: var(--cta-bg)", login_html)

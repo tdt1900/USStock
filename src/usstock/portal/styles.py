@@ -69,6 +69,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   width: 128px; height: var(--control-height); padding: 0 var(--space-4) 0 var(--space-8);
   font-size: 12px; font-family: var(--font-num); border-radius: var(--radius-control);
   background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-primary);
+  -webkit-appearance: none; appearance: none;
   transition: border-color 140ms ease-out;
 }
 .nav-search input::placeholder { color: var(--text-secondary); }

@@ -24,7 +24,7 @@
       <a href="{{ item.href }}" id="nav-{{ item.id }}" class="{% if active_nav == item.id %}active{% endif %}">{{ item.label }}</a>
       {% endfor %}
     </div>
-    <form class="nav-search" onsubmit="event.preventDefault();var v=this.sym.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}">
+    <div class="nav-search" role="search">
       <span id="mktPill" class="mkt-pill mkt-{{ market_status.phase }}" title="{{ market_status.etTime }} {{ market_status.countdownLabel }} {{ market_status.countdown }}">
         <span class="mkt-dot" aria-hidden="true"></span>
         <span>{{ market_status.label }}</span>
@@ -34,10 +34,10 @@
       <div class="search-wrap">
         <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
         <label class="sr-only" for="navSymInput">搜索股票代码</label>
-        <input id="navSymInput" name="sym" placeholder="代码..." autocomplete="off">
+        <input id="navSymInput" type="search" name="sym" placeholder="代码..." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore readonly onpointerdown="this.removeAttribute('readonly')" ontouchstart="this.removeAttribute('readonly')" onblur="this.setAttribute('readonly','')" onkeydown="if(event.key==='Enter'){event.preventDefault();var v=this.value.trim().toUpperCase();if(v&&window.openStockDrawer){openStockDrawer(v);}}">
       </div>
       <button class="btn btn-alt btn-xs mono" type="button" onclick="window.openCmdK&&openCmdK()" aria-label="打开快捷指令面板">⌘K</button>
-    </form>
+    </div>
   </nav>
 </header>
 
@@ -219,14 +219,30 @@
       if (activeSym) highlightSym(activeSym);
     }
   });
+  var hasUserGesture = false;
+  function markUserGesture() { hasUserGesture = true; }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function(ev){
+    document.addEventListener(ev, markUserGesture, true);
+  });
   function blurInitialInput() {
     var el = document.activeElement;
     if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && typeof el.blur === 'function') {
       el.blur();
     }
+    var navInp = document.getElementById('navSymInput');
+    if (navInp && !hasUserGesture) navInp.setAttribute('readonly', '');
   }
+  document.addEventListener('focusin', function(e){
+    if (!hasUserGesture && e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && typeof e.target.blur === 'function') {
+      e.target.blur();
+    }
+  }, true);
   document.addEventListener('DOMContentLoaded', blurInitialInput);
-  window.addEventListener('pageshow', blurInitialInput);
+  window.addEventListener('load', function(){ if (!hasUserGesture) blurInitialInput(); });
+  window.addEventListener('pageshow', function(){ hasUserGesture = false; blurInitialInput(); });
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) { hasUserGesture = false; blurInitialInput(); }
+  });
 
   setInterval(function(){
     fetch('/api/market-status').then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
