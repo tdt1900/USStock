@@ -219,6 +219,15 @@
       if (activeSym) highlightSym(activeSym);
     }
   });
+  function blurInitialInput() {
+    var el = document.activeElement;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && typeof el.blur === 'function') {
+      el.blur();
+    }
+  }
+  document.addEventListener('DOMContentLoaded', blurInitialInput);
+  window.addEventListener('pageshow', blurInitialInput);
+
   setInterval(function(){
     fetch('/api/market-status').then(function(r){ return r.ok ? r.json() : null; }).then(function(m){
       if (!m) return;

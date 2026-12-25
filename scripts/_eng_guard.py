@@ -68,7 +68,7 @@ def check_all_guards() -> list[str]:
                 if mod and mod not in STDLIB and mod.lower() not in deps:
                     errors.append(f"{rel}: undeclared third-party import '{mod}'")
 
-    # 3. Templates: no external CDN URLs, no hardcoded :root
+    # 3. Templates: no external CDN URLs, no hardcoded :root, no autofocus
     for tf in (REPO_ROOT / ".agents" / "templates").rglob("*.html"):
         txt = tf.read_text(encoding="utf-8")
         rel = tf.relative_to(REPO_ROOT)
@@ -76,6 +76,8 @@ def check_all_guards() -> list[str]:
             errors.append(f"{rel}: external CDN link forbidden")
         if (":" + "root {") in txt:
             errors.append(f"{rel}: hardcoded CSS root block forbidden (use ui_tokens.ROOT_CSS)")
+        if re.search(r"\bautofocus\b", txt, re.IGNORECASE):
+            errors.append(f"{rel}: HTML autofocus attribute forbidden (never auto-focus inputs on page load/switch)")
 
     # 4. Skill size budget
     for sf in (REPO_ROOT / ".agents" / "skills").glob("*/SKILL.md"):

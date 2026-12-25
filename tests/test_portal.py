@@ -322,9 +322,12 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertIn("mob-nav", html)
             self.assertIn("homeChartBox", html)
             self.assertNotIn("renderLoadingSkeleton(el, 360)", html)
+            self.assertNotRegex(html, r"\bautofocus\b")
+            self.assertIn("blurInitialInput", html)
         with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": "secret-token"}, clear=False):
             login_html = TestClient(self.app).get("/login").text
             self.assertIn("background: var(--cta-bg)", login_html)
+            self.assertNotRegex(login_html, r"\bautofocus\b")
 
 
 if __name__ == "__main__":

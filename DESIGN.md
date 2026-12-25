@@ -27,4 +27,4 @@
 - **表格规范**：
   - `thead th` **禁止使用 `position: sticky`**（防止在 `.tbl-wrap` 横向滚动容器内与首行数据重叠）；`section.panel` 不设 `overflow: hidden`。
   - 标的/名称/标签左对齐，所有数值列（`.num`）右对齐且等宽 `tabular-nums`。
-- **无障碍与键盘**：全局保留 `:focus-visible` 焦点环，原生 `<button>` / `<a href>` 承接交互，弹窗/抽屉支持 `Escape` 关闭并恢复焦点。
+- **无障碍与键盘**：全局保留 `:focus-visible` 焦点环，原生 `<button>` / `<a href>` 承接交互，弹窗/抽屉支持 `Escape` 关闭并恢复焦点。**严禁页面加载或切换时默认聚焦输入框**：禁止在任何模板中使用 HTML `autofocus` 属性，禁止在 `DOMContentLoaded` / `pageshow` 等页面初始化生命周期对 `<input>` / `<textarea>` / `<select>` 调用 `.focus()`（仅允许用户显式打开 `Cmd+K` 等弹窗时聚焦）。
