@@ -106,8 +106,9 @@
     function yOfP(p) { return pad.top + ((maxP - p) / span) * priceH; }
     function yOfV(v) { return pad.top + priceH + 12 + volH - (v / maxV) * volH; }
 
-    function drawLine(key, color, width) {
+    function drawLine(key, color, width, yFn) {
       var ctx = s.ctx;
+      var toY = yFn || yOfP;
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = width || 1.15;
@@ -116,7 +117,7 @@
       bars.forEach(function(b, i){
         var val = b[key];
         if (val == null || !isFinite(val)) return;
-        var x = xOf(i), y = yOfP(val);
+        var x = xOf(i), y = toY(val);
         if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
       });
       ctx.stroke();
@@ -178,7 +179,7 @@
       drawLine('e10', T.ma5, 1.1);
       drawLine('e20', T.ma10, 1.15);
       drawLine('s50', T.ma20, 1.2);
-      drawLine('vsma20', T.ma60, 0.9);
+      drawLine('vsma20', T.ma60, 0.9, yOfV);
 
       // Active / hovered bar HUD + Y-axis price pill
       var idx = (hoverIdx != null && hoverIdx >= 0 && hoverIdx < bars.length) ? hoverIdx : (bars.length - 1);

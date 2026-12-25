@@ -49,7 +49,7 @@
       <tbody>
         {% for s in stocks %}
         <tr data-sym="{{ s.symbol }}" data-tier="{{ s.moat_tier }}" data-themes="{{ s.themes|join('|') }}" data-sector="{{ s.sector or '' }}" data-pinned="{{ '1' if s.pinned else '0' }}" data-close="{{ s.close or 0 }}" data-adr="{{ s.adr20_pct or 0 }}" data-dvol="{{ s.dollar_vol20_m or 0 }}" data-p20="{{ s.pct_20d or 0 }}" data-rs="{{ s.rsRating or 50 }}" data-score="{{ s.rank_score or 0 }}">
-          <td><button class="star-btn {% if s.pinned %}pinned{% endif %}" type="button" aria-label="切换 {{ s.symbol }} 自选" aria-pressed="{{ 'true' if s.pinned else 'false' }}" onclick="toggleUniStar('{{ s.symbol }}',this)">★</button></td>
+          <td><button class="star-btn {% if s.pinned %}pinned{% endif %}" type="button" aria-label="切换 {{ s.symbol }} 自选" aria-pressed="{{ 'true' if s.pinned else 'false' }}" onclick="toggleUniStar('{{ s.symbol }}',this)"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.2l1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6L8 2.2z"/></svg></button></td>
           <td class="num muted">{{ loop.index }}</td>
           <td><button type="button" class="ticker" data-sym="{{ s.symbol }}">{{ s.symbol }}</button><div class="sub-line">{{ s.sector or "" }}</div></td>
           <td>

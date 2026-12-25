@@ -224,6 +224,7 @@
 <script>
 window._homeChartSym = 'SPY';
 window._homeChartBars = 90;
+window._homeChartSeq = 0;
 
 function loadHomeChart(sym, bars, btn) {
   if (sym) {
@@ -239,6 +240,7 @@ function loadHomeChart(sym, bars, btn) {
   }
   var curSym = window._homeChartSym;
   var curBars = window._homeChartBars;
+  var seq = ++window._homeChartSeq;
   var titleEl = document.getElementById('homeChartTitle');
   if (titleEl) titleEl.textContent = curSym + ' · 日线主图';
   var box = document.getElementById('homeChartBox');
@@ -247,11 +249,13 @@ function loadHomeChart(sym, bars, btn) {
   fetch('/api/chart/' + encodeURIComponent(curSym) + '?bars=' + curBars)
     .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function(payload){
+      if (seq !== window._homeChartSeq) return;
       if (document.getElementById('homeChartBox')) {
         USStockCharts.renderCandleChart(document.getElementById('homeChartBox'), payload, { height: 360 });
       }
     })
     .catch(function(){
+      if (seq !== window._homeChartSeq) return;
       if (document.getElementById('homeChartBox')) {
         USStockCharts.renderChartError(document.getElementById('homeChartBox'), curSym + ' K 线加载失败', function(){ loadHomeChart(curSym, curBars); });
       }

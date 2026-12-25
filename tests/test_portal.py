@@ -305,6 +305,8 @@ class TestUSStockPortal(unittest.TestCase):
             self.assertEqual(res["llmError"], "HTTP 429: Quota exceeded")  # type: ignore[index]
 
     def test_ui_design_tokens_and_guardrails(self) -> None:
+        import re
+
         from usstock.portal import styles, ui_tokens
 
         self.assertEqual(ui_tokens.DARK_TOKENS["bg-page"], "#07080A")
@@ -313,11 +315,16 @@ class TestUSStockPortal(unittest.TestCase):
         self.assertEqual(ui_tokens.DARK_TOKENS["down"], "#F6465D")
         self.assertEqual(ui_tokens.DARK_TOKENS["cta-bg"], "#F5F6F8")
         self.assertNotIn("backdrop-filter", styles.TERMINAL_CSS)
-        self.assertNotIn("thead th {\n  position: sticky", styles.TERMINAL_CSS)
+        self.assertIsNone(re.search(r"thead\s+th\s*\{[^}]*position\s*:\s*sticky", styles.TERMINAL_CSS))
+        self.assertIn(".callout-info { border-left-color:", styles.TERMINAL_CSS)
         with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": ""}, clear=False):
             html = TestClient(self.app).get("/").text
             self.assertIn("mob-nav", html)
             self.assertIn("homeChartBox", html)
+            self.assertNotIn("renderLoadingSkeleton(el, 360)", html)
+        with mock.patch.dict(os.environ, {"USSTOCK_PORTAL_TOKEN": "secret-token"}, clear=False):
+            login_html = TestClient(self.app).get("/login").text
+            self.assertIn("background: var(--cta-bg)", login_html)
 
 
 if __name__ == "__main__":

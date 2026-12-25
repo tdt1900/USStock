@@ -45,11 +45,11 @@
     var oco = (o.ocoStopLeg && o.ocoLockLeg) ? (o.ocoStopLeg + ' | ' + o.ocoLockLeg) : (o.ocoStopLeg || '');
     var heldHtml = '';
     if (held) {
-      heldHtml = '<div class="callout callout-info" style="margin-bottom:10px;border-bottom:1px solid var(--line-subtle);">'
+      heldHtml = '<div class="callouts" style="margin-bottom:10px;"><div class="callout callout-info">'
         + '<div class="callout-title">当前已持仓 · ' + esc(held.verdictLabel) + '</div>'
         + '<div class="callout-body mono">' + held.shares + ' 股 | 成本 $' + held.entryPrice + ' | 止损 $' + held.stopPrice + ' | 浮动 ' + (held.unrealizedR >= 0 ? '+' : '') + held.unrealizedR + 'R</div>'
         + '<div class="sub-line">' + esc(held.reason) + '</div>'
-        + '</div>';
+        + '</div></div>';
     }
     var tagsHtml = (m.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') || '<span class="muted">无</span>';
     document.getElementById('drTitle').textContent = d.symbol + ' · ' + (d.moatTier || '');
@@ -75,9 +75,9 @@
       + '  </span>'
       + '  <div class="btn-row">'
       + '    <div class="seg-group" role="group" aria-label="K线周期">'
-      + '      <button class="seg-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',30)">1M</button>'
-      + '      <button class="seg-btn is-on" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',65)">3M</button>'
-      + '      <button class="seg-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',125)">6M</button>'
+      + '      <button class="seg-btn dr-bar-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',30,this)">1M</button>'
+      + '      <button class="seg-btn dr-bar-btn is-on" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',90,this)">3M</button>'
+      + '      <button class="seg-btn dr-bar-btn" type="button" onclick="loadDrawerChart(\'' + esc(d.symbol) + '\',150,this)">6M</button>'
       + '    </div>'
       + '    <button class="btn btn-alt btn-xs" type="button" onclick="toggleDrawerStar(\'' + esc(d.symbol) + '\')">加入自选</button>'
       + '  </div>'
@@ -155,22 +155,30 @@
       });
   }
 
-  window.loadDrawerChart = function(sym, bars) {
+  var chartSeq = 0;
+  window.loadDrawerChart = function(sym, bars, btn) {
     var el = document.getElementById('drChart');
     if (!el || !window.USStockCharts) return;
-    USStockCharts.renderLoadingSkeleton(el, 360);
+    if (btn) {
+      document.querySelectorAll('#drBody .dr-bar-btn').forEach(function(b){ b.classList.remove('is-on'); });
+      btn.classList.add('is-on');
+    }
+    var seq = ++chartSeq;
+    USStockCharts.renderLoadingSkeleton(el, '正在加载 ' + sym + ' K 线...');
     fetch('/api/chart/' + encodeURIComponent(sym) + '?bars=' + (bars || 90))
       .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function(payload){
+        if (seq !== chartSeq) return;
         var target = document.getElementById('drChart');
         if (payload && target) {
           USStockCharts.renderCandleChart(target, payload, { height: 360 });
         }
       })
       .catch(function(){
+        if (seq !== chartSeq) return;
         var target = document.getElementById('drChart');
         if (target) {
-          USStockCharts.renderChartError(target, 'K 线数据加载失败', function(){ window.loadDrawerChart(sym, bars); });
+          USStockCharts.renderChartError(target, 'K 线数据加载失败', function(){ window.loadDrawerChart(sym, bars, btn); });
         }
       });
   };

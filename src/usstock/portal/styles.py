@@ -179,10 +179,16 @@ section.panel.panel-priority { border-color: var(--line-strong); }
   border: 1px solid var(--border); border-radius: var(--radius-panel);
   background: var(--bg-panel); margin-bottom: var(--space-4); overflow: hidden;
 }
-.callout { padding: var(--space-4) var(--space-6); border-right: 1px solid var(--border-subtle); }
-.callout-danger { border-color: var(--down); }
-.callout-warning { border-color: var(--warning); }
-.callout-success { border-color: var(--accent); }
+.callout {
+  padding: var(--space-4) var(--space-6);
+  border-left: 2px solid transparent;
+  border-right: 1px solid var(--border-subtle);
+}
+.callout:last-child { border-right: 0; }
+.callout-danger { border-left-color: var(--down); }
+.callout-warning { border-left-color: var(--warning); }
+.callout-success { border-left-color: var(--up); }
+.callout-info { border-left-color: var(--accent); }
 .callout-title { font-weight: 600; font-size: var(--fs-body); margin-bottom: var(--space-1); color: var(--text-primary); }
 .callout-body { font-size: var(--fs-body); color: var(--text-secondary); }
 /* Heat bar */
@@ -382,9 +388,14 @@ details.fold-card .fold-body { padding: var(--space-5) var(--space-6); }
 .rs-hi { background: var(--up-bg); color: var(--up); }
 .rs-mid { background: var(--accent-bg); color: var(--accent-text); }
 .rs-lo { background: var(--bg-hover); color: var(--text-secondary); }
-.star-btn { background: transparent; border: 0; font-size: 13px; color: var(--text-secondary); padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); }
+.star-btn {
+  background: transparent; border: 0; font-size: 13px; color: var(--text-secondary);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag);
+  display: inline-flex; align-items: center; justify-content: center;
+}
 .star-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .star-btn.pinned { color: var(--warning); }
+.star-btn.pinned svg { fill: currentColor; }
 /* Mobile Bottom Tab Bar (OKX App pattern for <= 768px, safe-area aware) */
 .mob-nav { display: none; }
 @media (max-width: 1080px) {
@@ -431,7 +442,7 @@ details.fold-card .fold-body { padding: var(--space-5) var(--space-6); }
   .mkt-et-hide { display: none; }
   .btn, .btn-xs, .seg-btn, .copy-btn, .star-btn, .ticker { position: relative; }
   .btn::after, .btn-xs::after, .seg-btn::after, .copy-btn::after, .star-btn::after, .ticker::after {
-    content: ""; position: absolute; inset: -8px -4px;
+    content: ""; position: absolute; inset: -8px 0;
   }
 }
 """
